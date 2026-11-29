@@ -110,19 +110,11 @@ require_cmd dpkg-deb
 require_cmd wails
 
 if [[ -z "$VERSION" ]]; then
-  VERSION="$(python3 - "$ROOT_DIR/wails.json" <<'PY'
-import json
-import sys
-
-path = sys.argv[1]
-with open(path, "r", encoding="utf-8") as f:
-    data = json.load(f)
-version = (((data or {}).get("info") or {}).get("productVersion") or "").strip()
-if not version:
-    raise SystemExit("productVersion missing in wails.json")
-print(version)
-PY
-)"
+  VERSION="$(sed -nE 's/^version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "$ROOT_DIR/frontend_flutter/pubspec.yaml" | head -n 1)"
+fi
+if [[ -z "$VERSION" ]]; then
+  echo "[ERROR] version missing; pass --version or set frontend_flutter/pubspec.yaml version" >&2
+  exit 1
 fi
 
 TARGET="linux-$ARCH"
@@ -193,9 +185,9 @@ if [[ "$SKIP_BUILD" -ne 1 ]]; then
   (
     cd "$ROOT_DIR"
     if [[ "${ANT_BROWSER_FRONTEND_PREBUILT:-0}" == "1" ]]; then
-      wails build -s -skipbindings -platform "linux/$ARCH" "${WAILS_BUILD_TAGS[@]}" -o ant-chrome
+      wails build -ldflags "-X main.appVersion=$VERSION" -s -skipbindings -platform "linux/$ARCH" "${WAILS_BUILD_TAGS[@]}" -o ant-chrome
     else
-      wails build -platform "linux/$ARCH" "${WAILS_BUILD_TAGS[@]}" -o ant-chrome
+      wails build -ldflags "-X main.appVersion=$VERSION" -platform "linux/$ARCH" "${WAILS_BUILD_TAGS[@]}" -o ant-chrome
     fi
   )
 else

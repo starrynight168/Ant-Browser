@@ -21,6 +21,8 @@ const (
 	BrowserConnectorMihomoStack = BrowserConnectorMihomo
 )
 
+const legacyDefaultUpdateRepo = "black-ant/Ant-Browser"
+
 const (
 	DefaultProxySpeedIntervalMinutes      = 30
 	DefaultProxyFailureRetryMinutes       = 5
@@ -259,7 +261,8 @@ func normalizeConfig(config *Config) {
 	if config.Update.CheckIntervalHours <= 0 {
 		config.Update.CheckIntervalHours = defaultConfig.Update.CheckIntervalHours
 	}
-	if strings.TrimSpace(config.Update.Repo) == "" {
+	updateRepo := strings.TrimSpace(config.Update.Repo)
+	if updateRepo == "" || updateRepo == legacyDefaultUpdateRepo {
 		config.Update.Repo = defaultConfig.Update.Repo
 	}
 	config.Update.Proxy = strings.TrimSpace(config.Update.Proxy)

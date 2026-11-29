@@ -34,4 +34,8 @@ Core expectations:
 
 These shared skill instructions supplement project-specific rules in this `AGENTS.md`; keep more specific project rules authoritative for this repository.
 
+## Flutter migration and upstream sync
+
+The one-time React-to-Flutter feature comparison against v1.9.7 is complete. For future maintenance, read [`AI_UPSTREAM_SYNC.md`](AI_UPSTREAM_SYNC.md) and sync relevant upstream changes; do not repeat the old UI comparison unless the user explicitly requests it.
+
 <!-- ant-ready-start-skills:end -->

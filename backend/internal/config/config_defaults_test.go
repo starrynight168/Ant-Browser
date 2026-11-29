@@ -153,6 +153,21 @@ func TestNormalizeConfigUpdateDefaults(t *testing.T) {
 	}
 }
 
+func TestNormalizeConfigMigratesLegacyUpdateRepo(t *testing.T) {
+	legacy := &Config{Update: UpdateConfig{Repo: legacyDefaultUpdateRepo}}
+	normalizeConfig(legacy)
+	if legacy.Update.Repo != DefaultConfig().Update.Repo {
+		t.Fatalf("legacy update repo = %q, want %q", legacy.Update.Repo, DefaultConfig().Update.Repo)
+	}
+
+	customRepo := "custom-owner/Ant-Browser"
+	custom := &Config{Update: UpdateConfig{Repo: customRepo}}
+	normalizeConfig(custom)
+	if custom.Update.Repo != customRepo {
+		t.Fatalf("custom update repo = %q, want %q", custom.Update.Repo, customRepo)
+	}
+}
+
 func assertStringSliceContains(t *testing.T, values []string, expected string) {
 	t.Helper()
 	for _, value := range values {

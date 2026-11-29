@@ -29,6 +29,7 @@ var assets embed.FS
 
 //go:embed wails.json
 var wailsConfigJSON []byte
+var appVersion string
 
 //go:embed build/appicon.png
 var linuxAppIcon []byte
@@ -112,6 +113,10 @@ func envFlagEnabled(name string) bool {
 }
 
 func resolveBuildVersion() string {
+	if version := strings.TrimSpace(appVersion); version != "" {
+		return version
+	}
+
 	var cfg wailsBuildConfig
 	if err := json.Unmarshal(wailsConfigJSON, &cfg); err != nil {
 		log.Printf("解析 wails.json 版本信息失败: %v", err)

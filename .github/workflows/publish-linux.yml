@@ -4,13 +4,13 @@ on:
   workflow_call:
     inputs:
       version:
-        description: 版本号，例如 1.9.1；留空则读取 wails.json
+        description: 版本号，例如 1.9.1；留空则读取 Flutter pubspec.yaml
         required: false
         type: string
   workflow_dispatch:
     inputs:
       version:
-        description: 版本号，例如 1.9.1；留空则读取 wails.json
+        description: 版本号，例如 1.9.1；留空则读取 Flutter pubspec.yaml
         required: false
         type: string
 
@@ -102,7 +102,7 @@ jobs:
             version="${BASH_REMATCH[1]}"
           fi
           if [[ -z "$version" ]]; then
-            version="$(node -p "require('./wails.json').info.productVersion" 2>/dev/null || true)"
+            version="$(sed -nE 's/^version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' frontend_flutter/pubspec.yaml | head -n 1)"
           fi
           if [[ -z "$version" ]]; then
             echo "::error::无法从 ref '$GITHUB_REF_NAME' 解析版本号，请在 workflow_dispatch 中显式传 version"
