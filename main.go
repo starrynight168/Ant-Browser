@@ -82,7 +82,7 @@ func (h wailsRuntimeHost) SaveFileDialog(ctx context.Context, options backend.Sa
 
 func (h wailsRuntimeHost) MessageDialog(ctx context.Context, options backend.MessageDialogOptions) (string, error) {
 	return runtime.MessageDialog(h.dialogContext(ctx), runtime.MessageDialogOptions{
-		Type:    options.Type,
+		Type:    runtime.DialogType(options.Type),
 		Title:   options.Title,
 		Message: options.Message,
 	})
