@@ -12,10 +12,12 @@ class BrowserProfileToolsPage extends StatefulWidget {
     super.key,
     required this.profileId,
     required this.onBack,
+    required this.onEdit,
   });
 
   final String profileId;
   final VoidCallback onBack;
+  final ValueChanged<String> onEdit;
 
   @override
   State<BrowserProfileToolsPage> createState() =>
@@ -284,10 +286,13 @@ class _BrowserProfileToolsPageState extends State<BrowserProfileToolsPage> {
   Future<void> _openUrl() async {
     final value = _url.text.trim();
     if (value.isEmpty) return;
-    await _perform(
-      'url',
-      () => AppBridge.call('BrowserInstanceOpenUrl', [widget.profileId, value]),
-    );
+    await _perform('url', () async {
+      final opened = await AppBridge.call('BrowserInstanceOpenUrl', [
+        widget.profileId,
+        value,
+      ]);
+      _message(opened == true ? '已在运行中实例打开地址' : '打开指令未执行');
+    });
   }
 
   Future<void> _copyLaunchCode(Map<String, dynamic> profile) async {
@@ -641,6 +646,13 @@ class _BrowserProfileToolsPageState extends State<BrowserProfileToolsPage> {
                     prism.TonalButtonGroup(
                       size: prism.TonalButtonSize.section,
                       children: [
+                        prism.IconButton(
+                          tooltip: '编辑配置',
+                          onPressed: _busy.isEmpty
+                              ? () => widget.onEdit(widget.profileId)
+                              : null,
+                          icon: const PrismGlyph(AntGlyphs.edit, size: 18),
+                        ),
                         prism.IconButton(
                           tooltip: '打开数据目录',
                           onPressed: _busy.isEmpty ? _openUserDataDir : null,

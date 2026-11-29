@@ -907,6 +907,9 @@ class _AntBrowserShellState extends State<AntBrowserShell> {
                                     onBack: () => setState(
                                       () => _activePath = '/browser/list',
                                     ),
+                                    onEdit: (id) => setState(
+                                      () => _activePath = '/browser/edit/$id',
+                                    ),
                                   )
                                 : _activePath.startsWith('/browser/edit/') ||
                                       _activePath.startsWith('/browser/copy/')
@@ -917,6 +920,22 @@ class _AntBrowserShellState extends State<AntBrowserShell> {
                                     onOpenExtensionManagement: () => setState(
                                       () => _activePath = '/browser/extensions',
                                     ),
+                                    initialEditProfileId:
+                                        _activePath.startsWith('/browser/edit/') &&
+                                            _activePath.split('/').last != 'new'
+                                        ? _activePath.split('/').last
+                                        : '',
+                                    onInitialEditCompleted: () {
+                                      final path = _activePath;
+                                      if (!mounted ||
+                                          !path.startsWith('/browser/edit/')) {
+                                        return;
+                                      }
+                                      setState(
+                                        () => _activePath =
+                                            '/browser/detail/${path.split('/').last}',
+                                      );
+                                    },
                                     initialQuery:
                                         _activePath.split('/').last == 'new'
                                         ? ''
@@ -1191,12 +1210,16 @@ class BrowserListPage extends StatefulWidget {
   const BrowserListPage({
     super.key,
     this.initialQuery = '',
+    this.initialEditProfileId = '',
+    this.onInitialEditCompleted,
     this.onOpenDetails,
     this.onOpenExtensionManagement,
     this.onOpenBackup,
   });
 
   final String initialQuery;
+  final String initialEditProfileId;
+  final VoidCallback? onInitialEditCompleted;
   final ValueChanged<String>? onOpenDetails;
   final VoidCallback? onOpenExtensionManagement;
   final VoidCallback? onOpenBackup;
@@ -1219,6 +1242,7 @@ class _BrowserListPageState extends State<BrowserListPage> {
   final List<void Function()> _eventUnsubscribers = [];
   bool _loading = true;
   bool _reloading = false;
+  bool _initialEditStarted = false;
   bool _silentRefreshInFlight = false;
   bool _filtersCollapsed = false;
   String? _error;
@@ -1370,6 +1394,7 @@ class _BrowserListPageState extends State<BrowserListPage> {
   Future<void> _reload() async {
     if (_reloading || !mounted) return;
     _reloading = true;
+    var loaded = false;
     setState(() {
       _loading = true;
       _error = null;
@@ -1385,12 +1410,38 @@ class _BrowserListPageState extends State<BrowserListPage> {
             .toList();
       });
       await _loadFilterCatalogs();
+      loaded = true;
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
       _reloading = false;
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+        if (loaded) _openInitialEdit();
+      }
     }
+  }
+
+  void _openInitialEdit() {
+    final profileId = widget.initialEditProfileId.trim();
+    if (_initialEditStarted || profileId.isEmpty) return;
+    _initialEditStarted = true;
+    final profile = _profiles
+        .where((item) => item['profileId']?.toString() == profileId)
+        .firstOrNull;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (profile == null) {
+        showPrismNotice(context, '实例不存在，无法编辑');
+        widget.onInitialEditCompleted?.call();
+        return;
+      }
+      unawaited(
+        _editProfile(profile).whenComplete(
+          () => widget.onInitialEditCompleted?.call(),
+        ),
+      );
+    });
   }
 
   Future<void> _toggleProfile(Map<String, dynamic> profile) async {

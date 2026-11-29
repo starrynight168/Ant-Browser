@@ -777,16 +777,18 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
         profiles.map(
           (profile) => AppBridge.call('BrowserProfileExtensionGet', [
             profile['profileId'],
-          ]),
+          ]).catchError((_) => null),
         ),
       );
       final usingProfiles = <Map<String, dynamic>>[];
       for (var index = 0; index < profiles.length; index++) {
-        final value = Map<String, dynamic>.from(settings[index] as Map);
-        final extensionIds = (value['extensionIds'] as List? ?? [])
+        final value = settings[index] is Map
+            ? Map<String, dynamic>.from(settings[index] as Map)
+            : null;
+        final extensionIds = (value?['extensionIds'] as List? ?? [])
             .map((id) => id.toString())
             .toSet();
-        final configured = value['configured'] == true;
+        final configured = value?['configured'] == true;
         final usesExtension = configured
             ? extensionIds.contains(extensionId)
             : extension['defaultInstall'] == true;
