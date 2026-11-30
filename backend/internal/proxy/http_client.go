@@ -205,7 +205,16 @@ func buildProxyHTTPClientContext(
 		logger.F("reason", resolution.Reason),
 	)
 	l := strings.ToLower(strings.TrimSpace(src))
-	if resolution.Kernel == ProxyKernelNative || l == "" || l == "direct://" {
+	if l == "direct://" {
+		return &http.Client{
+			Transport: &http.Transport{
+				ForceAttemptHTTP2: true,
+				IdleConnTimeout:   90 * time.Second,
+			},
+			Timeout: timeout,
+		}, nil
+	}
+	if resolution.Kernel == ProxyKernelNative || l == "" {
 		if strings.HasPrefix(l, "socks5://") {
 			u, err := url.Parse(src)
 			if err != nil {

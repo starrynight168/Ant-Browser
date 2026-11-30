@@ -2548,12 +2548,8 @@ socks5://user:password@proxy.example.com:1080''',
   }
 
   Future<void> _testIpHealth(Map<String, dynamic> proxy) async {
-    if (proxy['proxyConfig'] == 'direct://') {
-      showPrismNotice(context, '直连模式无需检测');
-      return;
-    }
     final id = (proxy['proxyId'] ?? '').toString();
-    setState(() => _busy = id);
+    setState(() => _busy = 'ip:$id');
     try {
       final result = await AppBridge.call('BrowserProxyCheckIPHealth', [id]);
       final row = result is Map
@@ -4027,15 +4023,15 @@ socks5://user:password@proxy.example.com:1080''',
               size: prism.TonalButtonSize.section,
               children: [
                 prism.IconButton(
-                  tooltip: '检查代理 IP',
-                  onPressed: _busy.isEmpty && !isDirect
-                      ? () => _testIpHealth(item)
-                      : null,
-                  icon: const PrismGlyph(AntGlyphs.globe, size: 18),
+                  tooltip: isDirect ? '检查直连出口 IP' : '检查代理 IP',
+                  onPressed: _busy.isEmpty ? () => _testIpHealth(item) : null,
+                  icon: _busy == 'ip:$id'
+                      ? const PrismProgressIndicator(size: 18)
+                      : const PrismGlyph(AntGlyphs.globe, size: 18),
                 ),
                 prism.IconButton(
                   tooltip: '测试连接',
-                  onPressed: _busy.isEmpty && !isDirect
+                  onPressed: _busy.isEmpty
                       ? () => _test(item)
                       : null,
                   icon: _busy == id || _testingIds.contains(id)
@@ -4081,8 +4077,7 @@ socks5://user:password@proxy.example.com:1080''',
                 ),
                 PrismMenuItem(
                   value: 'ip-health',
-                  child: const Text('IP 健康'),
-                  enabled: !isDirect,
+                  child: Text(isDirect ? '检查直连出口 IP' : 'IP 健康'),
                 ),
                 PrismMenuItem(
                   value: 'delete',

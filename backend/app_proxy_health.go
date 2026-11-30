@@ -204,7 +204,7 @@ func mapStringDefault(data map[string]interface{}, key string, fallback string) 
 }
 
 func (a *App) persistProxyIPHealthResult(result ProxyIPHealthResult) {
-	if a.browserMgr.ProxyDAO == nil {
+	if strings.EqualFold(result.ProxyId, temporaryDirectProxyID) || a.browserMgr.ProxyDAO == nil {
 		return
 	}
 	payload, err := json.Marshal(result)

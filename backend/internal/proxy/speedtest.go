@@ -89,10 +89,6 @@ func lightHTTPDelayTestWithConnector(
 		return TestResult{ProxyId: proxyId, Ok: false, Engine: connectorType, Error: "代理配置为空"}
 	}
 
-	if strings.ToLower(src) == "direct://" {
-		return TestResult{ProxyId: proxyId, Ok: true, LatencyMs: 0, Engine: "direct"}
-	}
-
 	testURLs := speedTestTargetURLs(cfg)
 	if len(testURLs) == 0 {
 		return TestResult{ProxyId: proxyId, Ok: false, Engine: connectorType, Error: "测速目标 URL 为空"}
@@ -243,6 +239,9 @@ func speedTestTargetURLs(cfg *SpeedTestConfig) []string {
 }
 
 func speedTestProbeEngine(src string, proxies []config.BrowserProxy, proxyId string, connectorType string) string {
+	if strings.EqualFold(src, "direct://") {
+		return "direct"
+	}
 	resolution, err := ResolveProxyKernelForConnector(src, proxies, proxyId, connectorType)
 	if err != nil {
 		if resolution.Kernel != "" {

@@ -80,12 +80,14 @@ func (a *App) testSharedProxySpeedWithOptions(proxyID string, forceRefresh bool,
 	item := buildProxyTestResult(a.testProxySpeedWithConnector(proxyID, proxies, connectorType, speedConfig))
 	item.TestedAt = time.Now().Format(time.RFC3339)
 	item.connectorType = connectorType
-	if err := a.persistProxySpeedResult(item); err != nil {
-		// 网络测速结果是真实的，持久化失败不应翻转 Ok，避免把存储故障伪装成“测速全部失败”。
-		logger.New("SpeedTest").Warn("测速结果保存失败",
-			logger.F("proxy_id", proxyID),
-			logger.F("error", err.Error()),
-		)
+	if !strings.EqualFold(proxyID, temporaryDirectProxyID) {
+		if err := a.persistProxySpeedResult(item); err != nil {
+			// 网络测速结果是真实的，持久化失败不应翻转 Ok，避免把存储故障伪装成“测速全部失败”。
+			logger.New("SpeedTest").Warn("测速结果保存失败",
+				logger.F("proxy_id", proxyID),
+				logger.F("error", err.Error()),
+			)
+		}
 	}
 	// 单点汇聚：定时调度与手动测速都经过这里，统一喂给虚拟分组健康状态机。
 	// 缓存命中路径在上面提前返回，不会重复计数。

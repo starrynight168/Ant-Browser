@@ -1,12 +1,54 @@
 package proxy
 
 import (
+	"ant-chrome/backend/internal/config"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestDirectProxyDiagnosticsUseNetworkWithoutProxy(t *testing.T) {
+	var speedRequests, ipRequests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/latency":
+			speedRequests.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+		case "/ip":
+			ipRequests.Add(1)
+			_, _ = w.Write([]byte(`{"ip":"203.0.113.42"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	const id = "__direct__"
+	proxies := []config.BrowserProxy{{ProxyId: id, ProxyConfig: "direct://"}}
+	for _, connector := range []string{config.BrowserConnectorXray, config.BrowserConnectorMihomo} {
+		t.Run(connector, func(t *testing.T) {
+			client, err := BuildProxyHTTPClient("direct://", id, proxies, nil, nil, nil, nil, connector, time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			transport, ok := client.Transport.(*http.Transport)
+			if !ok || transport.Proxy != nil {
+				t.Fatal("the direct client must bypass the environment proxy")
+			}
+			previousSpeed := speedRequests.Load()
+			result := SpeedTestWithConnector(id, proxies, nil, nil, nil, nil, connector, &SpeedTestConfig{URLs: []string{server.URL + "/latency"}})
+			if !result.Ok || result.Engine != "direct" || speedRequests.Load() <= previousSpeed {
+				t.Fatalf("direct speed probe did not reach the target: %+v", result)
+			}
+			previousIP := ipRequests.Load()
+			info, err := FetchIPHealthInfo(id, proxies, nil, nil, nil, nil, connector, &IPHealthConfig{URL: server.URL + "/ip"})
+			if err != nil || info["ip"] != "203.0.113.42" || ipRequests.Load() <= previousIP {
+				t.Fatalf("direct IP probe did not reach the target: %v, %v", info, err)
+			}
+		})
+	}
+}
 
 func TestDoSpeedTestRequestMeasuresSecondWarmRequest(t *testing.T) {
 	var headRequests atomic.Int32
