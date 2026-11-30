@@ -24,7 +24,7 @@ class _LogsPageState extends State<LogsPage> {
   final _durationController = TextEditingController();
   final _timeFromController = TextEditingController();
   final _timeToController = TextEditingController();
-  final _scrollController = ScrollController();
+  final _scrollController = ScrollController(keepScrollOffset: false);
   List<Map<String, dynamic>> _logs = [];
   String _level = 'INFO';
   String _quickFilter = '全部';
@@ -39,7 +39,6 @@ class _LogsPageState extends State<LogsPage> {
   bool _clearing = false;
   bool _refreshing = false;
   bool _autoScroll = false;
-  bool _initialScrollDone = false;
   bool _showAdvancedFilters = false;
   Timer? _timer;
 
@@ -48,7 +47,7 @@ class _LogsPageState extends State<LogsPage> {
     super.initState();
     _load();
     _timer = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (!_loading) _load(showLoading: false);
+      if (!_loading) _load(reportFailure: false);
     });
   }
 
@@ -64,10 +63,9 @@ class _LogsPageState extends State<LogsPage> {
     super.dispose();
   }
 
-  Future<void> _load({bool showLoading = true}) async {
+  Future<void> _load({bool reportFailure = true}) async {
     if (_refreshing) return;
     _refreshing = true;
-    if (showLoading && mounted) setState(() => _loading = true);
     try {
       final value = await AppBridge.call('GetAppLogs');
       final rows = value is List ? value : const [];
@@ -78,32 +76,17 @@ class _LogsPageState extends State<LogsPage> {
               .map((row) => Map<String, dynamic>.from(row))
               .toList();
         });
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || !_scrollController.hasClients) return;
-          final position = _scrollController.position;
-          if (!_initialScrollDone) {
-            _initialScrollDone = true;
-            _scrollController.jumpTo(position.maxScrollExtent);
-          } else if (_autoScroll) {
-            if (!PrismMotionSpec.current.enabled) {
-              _scrollController.jumpTo(position.maxScrollExtent);
-            } else {
-              _scrollController.animateTo(
-                position.maxScrollExtent,
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOut,
-              );
-            }
-          }
-        });
+        if (_autoScroll) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+        }
       }
     } catch (_) {
-      if (mounted && showLoading) {
+      if (mounted && reportFailure) {
         showPrismNotice(context, '读取日志失败');
       }
     } finally {
       _refreshing = false;
-      if (mounted && showLoading) setState(() => _loading = false);
+      if (mounted && _loading) setState(() => _loading = false);
     }
   }
 
@@ -118,7 +101,7 @@ class _LogsPageState extends State<LogsPage> {
     setState(() => _clearing = true);
     try {
       await AppBridge.call('ClearAppLogs');
-      await _load(showLoading: false);
+      await _load(reportFailure: false);
     } catch (error) {
       if (mounted) {
         showPrismNotice(context, '清空失败：$error');
@@ -312,13 +295,15 @@ class _LogsPageState extends State<LogsPage> {
   }
 
   void _scrollToBottom() {
-    if (!mounted || !_scrollController.hasClients) return;
-    final maxExtent = _scrollController.position.maxScrollExtent;
+    if (!mounted || !_autoScroll || !_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    final bottom = position.minScrollExtent;
+    if (position.pixels == bottom) return;
     if (!PrismMotionSpec.current.enabled) {
-      _scrollController.jumpTo(maxExtent);
+      _scrollController.jumpTo(bottom);
     } else {
       _scrollController.animateTo(
-        maxExtent,
+        bottom,
         duration: const Duration(milliseconds: 180),
         curve: Curves.easeOut,
       );
@@ -958,11 +943,15 @@ class _LogsPageState extends State<LogsPage> {
                     padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
                     child: ListView.separated(
                       controller: _scrollController,
+                      reverse: true,
                       padding: kPrismListPadding,
                       itemCount: filtered.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 12),
-                      itemBuilder: (context, index) =>
-                          _buildLogRow(context, filtered[index], colors),
+                      itemBuilder: (context, index) => _buildLogRow(
+                        context,
+                        filtered[filtered.length - 1 - index],
+                        colors,
+                      ),
                     ),
                   ),
           ),
