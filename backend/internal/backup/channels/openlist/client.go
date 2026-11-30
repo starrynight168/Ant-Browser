@@ -151,6 +151,9 @@ func (c *Client) Test(ctx context.Context) error {
 func (c *Client) List(ctx context.Context) ([]File, error) {
 	items, err := c.propfindDirectory(ctx, ``, `1`)
 	if err != nil {
+		if isRemoteHTTPStatus(err, http.StatusNotFound) {
+			return nil, fmt.Errorf(`OpenList 目录不存在，请检查服务地址和远程目录：%w`, err)
+		}
 		return nil, err
 	}
 	result := make([]File, 0, len(items))
@@ -482,6 +485,20 @@ func (c *Client) move(ctx context.Context, sourcePath, targetPath string) error 
 	defer response.Body.Close()
 	if !isSuccess(response.StatusCode) {
 		return responseError(response)
+	}
+	return nil
+}
+
+func (c *Client) DeleteBackupFile(ctx context.Context, fileName string) error {
+	name, err := cleanFileName(fileName)
+	if err != nil {
+		name, err = cleanMetadataFileName(fileName)
+		if err != nil {
+			return err
+		}
+	}
+	if err := c.delete(ctx, name); err != nil && !isRemoteHTTPStatus(err, http.StatusNotFound) {
+		return err
 	}
 	return nil
 }
@@ -959,6 +976,10 @@ func isRemoteHTTPStatus(err error, statusCode int) bool {
 func responseError(response *http.Response) error {
 	body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
 	message := strings.TrimSpace(string(body))
+	if strings.Contains(strings.ToLower(response.Header.Get(`Content-Type`)), `text/html`) ||
+		strings.HasPrefix(strings.ToLower(message), `<!doctype html`) {
+		message = ``
+	}
 	uploadCommitted, committedMessage := committedUploadResponse(response.StatusCode, body)
 	if response.StatusCode == http.StatusRequestEntityTooLarge {
 		return fmt.Errorf(`remote request failed: HTTP 413 Request Entity Too Large：远端反向代理拒绝了过大的请求体（通常是 OpenResty/Nginx 的 client_max_body_size），请将其调大到超过备份文件大小；客户端限速和超时无法绕过此限制`)

@@ -279,11 +279,7 @@ func normalizeConfig(config *Config) {
 	if strings.TrimSpace(config.Backup.Channels.OpenList.BaseURL) != "" {
 		config.Backup.Channels.OpenList.BaseURL = strings.TrimSpace(config.Backup.Channels.OpenList.BaseURL)
 	}
-	if strings.TrimSpace(config.Backup.Channels.OpenList.RemotePath) == "" {
-		config.Backup.Channels.OpenList.RemotePath = defaultConfig.Backup.Channels.OpenList.RemotePath
-	} else {
-		config.Backup.Channels.OpenList.RemotePath = strings.TrimSpace(config.Backup.Channels.OpenList.RemotePath)
-	}
+	config.Backup.Channels.OpenList.RemotePath = strings.TrimSpace(config.Backup.Channels.OpenList.RemotePath)
 	config.Backup.Channels.OpenList.AuthMode = strings.ToLower(strings.TrimSpace(config.Backup.Channels.OpenList.AuthMode))
 	if config.Backup.Channels.OpenList.AuthMode != "basic" && config.Backup.Channels.OpenList.AuthMode != "token" {
 		if strings.TrimSpace(config.Backup.Channels.OpenList.Username) != "" {
@@ -489,9 +485,7 @@ func DefaultConfig() *Config {
 		},
 		Backup: BackupConfig{
 			Channels: BackupChannelsConfig{
-				OpenList: OpenListChannelConfig{
-					RemotePath: "ant-chrome/backups",
-				},
+				OpenList: OpenListChannelConfig{},
 				S3: S3ChannelConfig{
 					Region: "us-east-1",
 				},

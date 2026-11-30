@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -168,9 +169,12 @@ func decryptPortableProfileSession(profileID string, encrypted []byte, password 
 	return session.Cookies, nil
 }
 
-func (a *App) collectPortableProfileSessions(profiles []browser.Profile) (map[string][]CookieInfo, error) {
+func (a *App) collectPortableProfileSessions(ctx context.Context, profiles []browser.Profile) (map[string][]CookieInfo, error) {
 	sessions := make(map[string][]CookieInfo, len(profiles))
 	for _, profile := range profiles {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		profileID := strings.TrimSpace(profile.ProfileId)
 		if profileID == "" {
 			return nil, fmt.Errorf("实例缺少 profileId，无法迁移登录态")
@@ -199,11 +203,17 @@ func (a *App) collectPortableProfileSessions(profiles []browser.Profile) (map[st
 
 		var cookies []CookieInfo
 		getErr := func() error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			if startedProfile != nil && !startedProfile.DebugReady && startedProfile.DebugPort > 0 {
 				readyProfile, ready := a.waitForBrowserDebugReady(profileID, startedProfile.DebugPort, portableSessionStartTimeout)
 				if !ready || readyProfile == nil || !readyProfile.DebugReady {
 					return fmt.Errorf("实例调试接口未就绪")
 				}
+			}
+			if err := ctx.Err(); err != nil {
+				return err
 			}
 			var err error
 			cookies, err = a.BrowserGetCookies(profileID)

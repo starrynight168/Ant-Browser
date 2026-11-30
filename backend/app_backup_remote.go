@@ -100,6 +100,7 @@ func (a *App) backupRemoteHistoryEntries(client backupRemoteMetadataDownloader, 
 		if !metadataAvailable[index] {
 			continue
 		}
+		result[index][`metadataAvailable`] = true
 		if itemMetadata.PackageType != `` {
 			result[index][`packageType`] = itemMetadata.PackageType
 		}
@@ -395,12 +396,20 @@ func normalizeDownloadedBackupMetadata(metadataPath, backupFileName string) erro
 }
 
 func (a *App) backupUploadRemoteArtifacts(target backupRemoteUploadTarget, localPath, fileName string) (channels.UploadOutcome, error) {
+	parent := a.ctx
+	if parent == nil {
+		parent = context.Background()
+	}
+	return a.backupUploadRemoteArtifactsWithContext(parent, target, localPath, fileName)
+}
+
+func (a *App) backupUploadRemoteArtifactsWithContext(parent context.Context, target backupRemoteUploadTarget, localPath, fileName string) (channels.UploadOutcome, error) {
 	uploadMessage, uploadSize, err := backupRemoteUploadProgressMessage(localPath, `备份文件`, target.label, target.uploadRateLimitMBps)
 	if err != nil {
 		return channels.UploadOutcome{}, err
 	}
 	a.backupEmitExportProgressTransfer(`uploading`, 96, uploadMessage, channels.UploadProgress{TotalBytes: uploadSize})
-	ctx, cancel := a.backupRemoteContext(target.timeout)
+	ctx, cancel := context.WithTimeout(parent, target.timeout)
 	outcome, err := backupUploadWithProgress(ctx, target.client, localPath, fileName, a.backupRemoteUploadProgressCallback(target.label, `备份文件`, 96, 98))
 	cancel()
 	if err != nil {
@@ -409,7 +418,7 @@ func (a *App) backupUploadRemoteArtifacts(target backupRemoteUploadTarget, local
 	if strings.TrimSpace(outcome.Warning) != `` {
 		a.backupEmitExportProgress(`warning`, 99, fmt.Sprintf(`%s备份文件已写入，但远程目标同步存在警告：%s`, target.label, strings.TrimSpace(outcome.Warning)))
 	}
-	if target.skipMetadata {
+	if target.skipMetadata || parent.Err() != nil {
 		return outcome, nil
 	}
 
@@ -428,14 +437,9 @@ func (a *App) backupUploadRemoteArtifacts(target backupRemoteUploadTarget, local
 		return outcome, nil
 	}
 	defer cleanupMetadata()
-	metadataMessage, metadataSize, err := backupRemoteUploadProgressMessage(metadataUploadPath, `备份元数据`, target.label, target.uploadRateLimitMBps)
-	if err != nil {
-		a.backupEmitExportProgress(`warning`, 99, fmt.Sprintf(`%s backup metadata is unavailable; skipped metadata upload: %v`, target.label, err))
-		return outcome, nil
-	}
-	a.backupEmitExportProgressTransfer(`uploading`, 98, metadataMessage, channels.UploadProgress{TotalBytes: metadataSize})
-	metadataContext, metadataCancel := a.backupRemoteContext(backupRemoteControlTimeout(target.timeout))
-	_, metadataErr := backupUploadMetadataWithProgress(metadataContext, target.client, metadataUploadPath, metadataName, a.backupRemoteUploadProgressCallback(target.label, `备份元数据`, 98, 99))
+	a.backupEmitExportProgress(`finalizing`, 99, fmt.Sprintf(`正在同步 %s 备份元数据`, target.label))
+	metadataContext, metadataCancel := context.WithTimeout(parent, backupRemoteControlTimeout(target.timeout))
+	_, metadataErr := backupUploadMetadataWithProgress(metadataContext, target.client, metadataUploadPath, metadataName, nil)
 	metadataCancel()
 	if metadataErr != nil {
 		a.backupEmitExportProgress(`warning`, 99, fmt.Sprintf(`%s backup metadata upload failed; ZIP kept: %v`, target.label, metadataErr))

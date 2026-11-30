@@ -2,6 +2,7 @@ package backend
 
 import (
 	"archive/zip"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -323,13 +324,20 @@ func (a *App) writeProfilePackage(zipPath string, profiles []browser.Profile) (i
 }
 
 func (a *App) writeProfilePackageWithPortableSessions(zipPath string, profiles []browser.Profile, portableSessionPassword string) (int, int, error) {
+	return a.writeProfilePackageWithContext(context.Background(), zipPath, profiles, portableSessionPassword, nil)
+}
+
+func (a *App) writeProfilePackageWithContext(ctx context.Context, zipPath string, profiles []browser.Profile, portableSessionPassword string, emitProgress func(string, int, string, *backupProgressMeta)) (int, int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, 0, err
+	}
 	databaseSnapshot, err := a.collectProfilePackageDatabase(profiles)
 	if err != nil {
 		return 0, 0, err
 	}
 	var portableSessions map[string][]CookieInfo
 	if portableSessionPassword != "" {
-		portableSessions, err = a.collectPortableProfileSessions(profiles)
+		portableSessions, err = a.collectPortableProfileSessions(ctx, profiles)
 		if err != nil {
 			return 0, 0, err
 		}
@@ -382,7 +390,7 @@ func (a *App) writeProfilePackageWithPortableSessions(zipPath string, profiles [
 			}
 			if archivePath := strings.TrimSpace(artifact.InstallDirArchivePath); archivePath != "" {
 				installDir := resolveProfilePackagePath(a, extension.InstallDir)
-				added, err := writeProfilePackageDir(zipWriter, installDir, archivePath)
+				added, err := writeProfilePackageDir(ctx, zipWriter, installDir, archivePath, nil)
 				if err != nil {
 					return fmt.Errorf("打包插件目录失败 [%s]: %w", extension.Name, err)
 				}
@@ -390,7 +398,7 @@ func (a *App) writeProfilePackageWithPortableSessions(zipPath string, profiles [
 			}
 			if archivePath := strings.TrimSpace(artifact.PackageArchivePath); archivePath != "" {
 				packagePath := resolveProfilePackagePath(a, extension.PackagePath)
-				if err := writeProfilePackageFile(zipWriter, packagePath, archivePath); err != nil {
+				if err := writeProfilePackageFile(ctx, zipWriter, packagePath, archivePath); err != nil {
 					return fmt.Errorf("打包插件安装包失败 [%s]: %w", extension.Name, err)
 				}
 				fileCount++
@@ -402,20 +410,48 @@ func (a *App) writeProfilePackageWithPortableSessions(zipPath string, profiles [
 		fileCount++
 		for i := range profiles {
 			profile := &profiles[i]
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			userDataDir := a.browserMgr.ResolveUserDataDir(profile)
+			meta := &backupProgressMeta{ComponentID: profile.ProfileId, ComponentName: profile.ProfileName, EntryIndex: i + 1, EntryTotal: len(profiles)}
+			startProgress, endProgress := i*100/len(profiles), (i+1)*100/len(profiles)
+			if emitProgress != nil {
+				emitProgress("packing", startProgress, "正在扫描文件", meta)
+			}
 			if _, err := os.Stat(userDataDir); err != nil {
 				if os.IsNotExist(err) {
+					if emitProgress != nil {
+						emitProgress("packing", endProgress, "已跳过（用户数据目录不存在）", meta)
+					}
 					continue
 				}
 				return fmt.Errorf("读取用户数据目录失败: %w", err)
 			}
-			added, err := writeProfilePackageDir(zipWriter, userDataDir, "user-data/"+profile.ProfileId)
+			var onRead func(int64)
+			if emitProgress != nil {
+				size, err := backupArchiveDirectorySize(ctx, userDataDir, zipPath, backupMetadataPath(zipPath))
+				if err != nil {
+					return err
+				}
+				onRead = backupPackingProgress(size, startProgress, endProgress, meta, emitProgress)
+			}
+			added, err := writeProfilePackageDir(ctx, zipWriter, userDataDir, "user-data/"+profile.ProfileId, onRead)
 			if err != nil {
 				return fmt.Errorf("打包用户数据失败 [%s]: %w", profile.ProfileName, err)
 			}
 			fileCount += added
+			if emitProgress != nil {
+				emitProgress("packing", endProgress, fmt.Sprintf("已打包 %d 个文件", added), meta)
+			}
+		}
+		if emitProgress != nil {
+			emitProgress("finalizing", 0, "正在写入备份清单", nil)
 		}
 		for _, profile := range profiles {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			profileID := strings.TrimSpace(profile.ProfileId)
 			cookies, exists := portableSessions[profileID]
 			if !exists {
@@ -451,6 +487,10 @@ func (a *App) writeProfilePackageWithPortableSessions(zipPath string, profiles [
 	if closeFileErr != nil {
 		_ = os.Remove(tmpPath)
 		return 0, 0, closeFileErr
+	}
+	if err := ctx.Err(); err != nil {
+		_ = os.Remove(tmpPath)
+		return 0, 0, err
 	}
 	if err := os.Rename(tmpPath, zipPath); err != nil {
 		_ = os.Remove(tmpPath)
@@ -1445,11 +1485,15 @@ func writeProfilePackageJSON(zipWriter *zip.Writer, name string, value any) erro
 	return err
 }
 
-func writeProfilePackageDir(zipWriter *zip.Writer, srcDir string, destPrefix string) (int, error) {
+func writeProfilePackageDir(ctx context.Context, zipWriter *zip.Writer, srcDir string, destPrefix string, progress func(int64)) (int, error) {
 	count := 0
+	var totalRead int64
 	err := filepath.WalkDir(srcDir, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
+		}
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		rel, err := filepath.Rel(srcDir, path)
 		if err != nil {
@@ -1472,7 +1516,12 @@ func writeProfilePackageDir(zipWriter *zip.Writer, srcDir string, destPrefix str
 		if err != nil {
 			return err
 		}
-		_, copyErr := io.Copy(writer, file)
+		var target io.Writer = writer
+		if progress != nil {
+			target = &backupArchiveProgressWriter{writer: writer, progress: func(read int64) { progress(totalRead + read) }}
+		}
+		read, copyErr := io.Copy(target, backupContextReader{ctx, file})
+		totalRead += read
 		closeErr := file.Close()
 		if copyErr != nil {
 			return copyErr
@@ -1486,7 +1535,7 @@ func writeProfilePackageDir(zipWriter *zip.Writer, srcDir string, destPrefix str
 	return count, err
 }
 
-func writeProfilePackageFile(zipWriter *zip.Writer, srcPath string, destPath string) error {
+func writeProfilePackageFile(ctx context.Context, zipWriter *zip.Writer, srcPath string, destPath string) error {
 	file, err := os.Open(srcPath)
 	if err != nil {
 		return err
@@ -1496,7 +1545,7 @@ func writeProfilePackageFile(zipWriter *zip.Writer, srcPath string, destPath str
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(writer, file)
+	_, err = io.Copy(writer, backupContextReader{ctx, file})
 	return err
 }
 

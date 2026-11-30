@@ -15,6 +15,7 @@ type backupProgressMeta struct {
 }
 
 type backupProgressEvent struct {
+	OperationID      string  `json:"operationId,omitempty"`
 	Phase            string  `json:"phase"`
 	Progress         int     `json:"progress"`
 	Message          string  `json:"message"`
@@ -102,7 +103,7 @@ func (a *App) backupEmitExportUploadProgress(channelLabel, artifactName string, 
 	})
 }
 
-func (a *App) backupEmitProgressWithTransfer(eventName, phase string, progress int, message string, meta *backupProgressMeta, transfer *backupTransferProgress) {
+func (a *App) backupEmitProgressWithTransfer(eventName, phase string, progress int, message string, meta *backupProgressMeta, transfer *backupTransferProgress, operationID ...string) {
 	if a == nil {
 		return
 	}
@@ -118,6 +119,15 @@ func (a *App) backupEmitProgressWithTransfer(eventName, phase string, progress i
 		Progress:  progress,
 		Message:   strings.TrimSpace(message),
 		Timestamp: time.Now().Format("15:04:05"),
+	}
+	if len(operationID) > 0 {
+		evt.OperationID = operationID[0]
+	} else if eventName == "backup:export:progress" {
+		a.backupCreationMu.Lock()
+		if a.backupCreationOwnsLock {
+			evt.OperationID = a.backupCreationID
+		}
+		a.backupCreationMu.Unlock()
 	}
 	if transfer != nil {
 		if transfer.BytesTransferred > 0 {

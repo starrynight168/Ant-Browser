@@ -53,6 +53,24 @@ func TestClientReportsWebDAVEndpointErrorBeforeRemoteDirectory(t *testing.T) {
 	}
 }
 
+func TestClientListReportsMissingRemoteDirectory(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(`Content-Type`, `text/html; charset=utf-8`)
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`<!DOCTYPE html><title>Not Found</title>`))
+	}))
+	defer server.Close()
+	client, err := NewClient(Config{BaseURL: server.URL + `/dav`, RemotePath: `missing`, Token: `secret`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.List(context.Background())
+	if !isRemoteHTTPStatus(err, http.StatusNotFound) ||
+		!strings.Contains(err.Error(), `目录不存在`) || strings.Contains(err.Error(), `<!DOCTYPE`) {
+		t.Fatalf(`list error = %v, want a readable HTTP 404`, err)
+	}
+}
+
 func TestClientDoesNotFollowWebDAVRedirectAsGet(t *testing.T) {
 	methods := make([]string, 0, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

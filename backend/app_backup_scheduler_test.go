@@ -290,26 +290,33 @@ func TestBackupLocalDirectoryStaysInSyncWithSchedulerSettings(t *testing.T) {
 }
 
 func TestOpenListRemotePathCanBeClearedToUseRoot(t *testing.T) {
-	next := config.DefaultConfig().Backup
-	next.Channels.OpenList.RemotePath = "ant-chrome/backups"
-
-	if err := applyOpenListInput(&next, map[string]string{"remotePath": ""}); err != nil {
-		t.Fatalf("apply OpenList input: %v", err)
-	}
-	if next.Channels.OpenList.RemotePath != "" {
-		t.Fatalf("remote path = %q, want empty root path", next.Channels.OpenList.RemotePath)
-	}
-
-	app := NewApp(t.TempDir())
+	appDir := t.TempDir()
+	app := NewApp(appDir)
 	app.config = config.DefaultConfig()
 	app.config.Backup.Channels.OpenList.BaseURL = "http://127.0.0.1:5244/dav"
+	app.config.Backup.Channels.OpenList.RemotePath = "ant-chrome/backups"
 	app.config.Backup.Channels.OpenList.Token = "secret-token"
-	resolved, err := app.backupResolvedOpenListConfig(map[string]string{"remotePath": ""})
+	app.backupScheduler = &backupScheduler{app: app, settings: app.config.Backup}
+	if _, err := app.BackupOpenListSaveSettings(map[string]string{"remotePath": ""}); err != nil {
+		t.Fatalf("save OpenList settings: %v", err)
+	}
+	resolved, err := app.backupResolvedOpenListConfig(nil)
 	if err != nil {
 		t.Fatalf("resolve OpenList config: %v", err)
 	}
 	if resolved.RemotePath != "" {
 		t.Fatalf("resolved remote path = %q, want empty root path", resolved.RemotePath)
+	}
+	cfg, err := config.Load(filepath.Join(appDir, "config.yaml"))
+	if err != nil {
+		t.Fatalf("reload config: %v", err)
+	}
+	reloaded, exists, err := loadBackupLocalConfig(app.backupLocalConfigPath(), cfg.Backup)
+	if err != nil || !exists {
+		t.Fatalf("reload local backup config: exists = %v, error = %v", exists, err)
+	}
+	if openList := reloaded.Channels.OpenList; openList.RemotePath != "" || openList.Token != "secret-token" {
+		t.Fatal("reloaded OpenList config did not preserve the empty path and saved credentials")
 	}
 }
 

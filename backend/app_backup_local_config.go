@@ -163,9 +163,6 @@ func normalizeBackupSettings(value config.BackupConfig) config.BackupConfig {
 	value.LocalDirectory = strings.TrimSpace(value.LocalDirectory)
 	value.Channels.OpenList.BaseURL = strings.TrimSpace(value.Channels.OpenList.BaseURL)
 	value.Channels.OpenList.RemotePath = strings.TrimSpace(value.Channels.OpenList.RemotePath)
-	if value.Channels.OpenList.RemotePath == "" {
-		value.Channels.OpenList.RemotePath = defaults.Channels.OpenList.RemotePath
-	}
 	value.Channels.OpenList.AuthMode = strings.ToLower(strings.TrimSpace(value.Channels.OpenList.AuthMode))
 	if value.Channels.OpenList.AuthMode != "basic" && value.Channels.OpenList.AuthMode != "token" {
 		if strings.TrimSpace(value.Channels.OpenList.Username) != "" {
@@ -297,9 +294,8 @@ func loadBackupLocalConfig(path string, base config.BackupConfig) (config.Backup
 	if strings.TrimSpace(base.Channels.OpenList.BaseURL) == "" {
 		settings.Channels.OpenList.BaseURL = strings.TrimSpace(localOpenList.BaseURL)
 	}
-	defaults := defaultBackupConfig()
 	if strings.TrimSpace(base.Channels.OpenList.RemotePath) == "" ||
-		(strings.TrimSpace(base.Channels.OpenList.RemotePath) == defaults.Channels.OpenList.RemotePath && strings.TrimSpace(localOpenList.RemotePath) != "" && strings.TrimSpace(localOpenList.RemotePath) != defaults.Channels.OpenList.RemotePath) {
+		(strings.TrimSpace(base.Channels.OpenList.RemotePath) == "ant-chrome/backups" && strings.TrimSpace(localOpenList.RemotePath) != "") {
 		settings.Channels.OpenList.RemotePath = strings.TrimSpace(localOpenList.RemotePath)
 	}
 	if strings.TrimSpace(localOpenList.Token) != "" {
@@ -338,6 +334,7 @@ func loadBackupLocalConfig(path string, base config.BackupConfig) (config.Backup
 	if localS3.ForcePathStyle != nil {
 		settings.Channels.S3.ForcePathStyle = *localS3.ForcePathStyle
 	}
+	defaults := defaultBackupConfig()
 	if (strings.TrimSpace(base.Schedule.DailyTime) == "" && !base.Schedule.Enabled) ||
 		(!base.Schedule.Enabled && strings.TrimSpace(base.Schedule.DailyTime) == defaults.Schedule.DailyTime && strings.TrimSpace(stored.Backup.Schedule.DailyTime) != "" && strings.TrimSpace(stored.Backup.Schedule.DailyTime) != defaults.Schedule.DailyTime) {
 		if strings.TrimSpace(stored.Backup.Schedule.DailyTime) != "" || stored.Backup.Schedule.Enabled {

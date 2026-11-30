@@ -3,6 +3,7 @@ package backend
 import (
 	"ant-chrome/backend/internal/backup"
 	"archive/zip"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -13,6 +14,10 @@ import (
 )
 
 func backupWritePackageZip(zipPath string, scope backup.Scope, manifest backup.Manifest, emitProgress func(phase string, progress int, message string, meta *backupProgressMeta)) (int, int, int, error) {
+	return backupWritePackageZipWithContext(context.Background(), zipPath, scope, manifest, emitProgress)
+}
+
+func backupWritePackageZipWithContext(ctx context.Context, zipPath string, scope backup.Scope, manifest backup.Manifest, emitProgress func(phase string, progress int, message string, meta *backupProgressMeta)) (int, int, int, error) {
 	emit := func(phase string, progress int, message string, meta *backupProgressMeta) {
 		if emitProgress != nil {
 			emitProgress(phase, progress, message, meta)
@@ -21,7 +26,10 @@ func backupWritePackageZip(zipPath string, scope backup.Scope, manifest backup.M
 	if err := os.MkdirAll(filepath.Dir(zipPath), 0755); err != nil {
 		return 0, 0, 0, fmt.Errorf("创建导出目录失败: %w", err)
 	}
-	emit("writing", 18, "正在创建导出文件...", nil)
+	if err := ctx.Err(); err != nil {
+		return 0, 0, 0, err
+	}
+	emit("preparing", 0, "正在创建备份文件", nil)
 
 	tmpPath := zipPath + ".tmp"
 	f, err := os.Create(tmpPath)
@@ -38,33 +46,27 @@ func backupWritePackageZip(zipPath string, scope backup.Scope, manifest backup.M
 	writeErr := func() error {
 		totalEntries := len(scope.Entries)
 		if totalEntries == 0 {
-			emit("writing", 90, "没有可导出的目录条目", nil)
+			emit("preparing", 0, "没有可打包的组件", nil)
 		}
 		for i, entry := range scope.Entries {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			meta := &backupProgressMeta{
 				ComponentID:   entry.ID,
 				ComponentName: backupResolveEntryComponentName(entry),
 				EntryIndex:    i + 1,
 				EntryTotal:    totalEntries,
 			}
-			startProgress := 20 + int(float64(i)/float64(totalEntries)*70)
-			emit("writing", startProgress, fmt.Sprintf("开始处理组件 %d/%d：%s", i+1, totalEntries, meta.ComponentName), meta)
-			lastProgressAt := time.Time{}
-			emitEntryProgress := func(bytesWritten int64) {
-				now := time.Now()
-				if !lastProgressAt.IsZero() && now.Sub(lastProgressAt) < 500*time.Millisecond {
-					return
-				}
-				lastProgressAt = now
-				emit("writing", startProgress, fmt.Sprintf("正在处理组件 %d/%d：%s，已读取 %s", i+1, totalEntries, meta.ComponentName, formatBackupFileSize(bytesWritten)), meta)
-			}
+			startProgress := i * 100 / totalEntries
+			endProgress := (i + 1) * 100 / totalEntries
+			emit("packing", startProgress, "正在扫描文件", meta)
 
 			info, err := os.Stat(entry.SourcePath)
 			if err != nil {
 				if os.IsNotExist(err) && !entry.Required {
 					skippedEntries++
-					progress := 20 + int(float64(i+1)/float64(totalEntries)*70)
-					emit("writing", progress, fmt.Sprintf("组件跳过：%s（源路径不存在）", meta.ComponentName), meta)
+					emit("packing", endProgress, "已跳过（源路径不存在）", meta)
 					continue
 				}
 				return fmt.Errorf("读取导出源失败(%s): %w", entry.ID, err)
@@ -72,8 +74,11 @@ func backupWritePackageZip(zipPath string, scope backup.Scope, manifest backup.M
 			entryAddedFiles := 0
 			entryStats := newBackupArchiveStats()
 			if info.IsDir() {
-				var err error
-				entryStats, err = backupZipAddDir(w, entry.SourcePath, entry.ArchivePath, zipPath, metadataPath, emitEntryProgress)
+				entrySize, err := backupArchiveDirectorySize(ctx, entry.SourcePath, zipPath, metadataPath)
+				if err != nil {
+					return fmt.Errorf("扫描备份目录失败(%s): %w", entry.ID, err)
+				}
+				entryStats, err = backupZipAddDir(ctx, w, entry.SourcePath, entry.ArchivePath, zipPath, metadataPath, backupPackingProgress(entrySize, startProgress, endProgress, meta, emit))
 				if err != nil {
 					return fmt.Errorf("写入目录失败(%s): %w", entry.ID, err)
 				}
@@ -82,11 +87,11 @@ func backupWritePackageZip(zipPath string, scope backup.Scope, manifest backup.M
 			} else {
 				if backupSamePath(entry.SourcePath, zipPath) || backupSamePath(entry.SourcePath, zipPath+".tmp") || backupSamePath(entry.SourcePath, metadataPath) || backupSamePath(entry.SourcePath, metadataPath+".tmp") {
 					skippedEntries++
-					progress := 20 + int(float64(i+1)/float64(totalEntries)*70)
-					emit("writing", progress, fmt.Sprintf("组件跳过：%s（导出文件本身）", meta.ComponentName), meta)
+					emit("packing", endProgress, "已跳过（备份文件本身）", meta)
 					continue
 				}
-				if err := backupZipAddFile(w, entry.SourcePath, strings.TrimSuffix(entry.ArchivePath, "/"), &entryStats, emitEntryProgress); err != nil {
+				progress := backupPackingProgress(info.Size(), startProgress, endProgress, meta, emit)
+				if err := backupZipAddFile(ctx, w, entry.SourcePath, strings.TrimSuffix(entry.ArchivePath, "/"), &entryStats, progress); err != nil {
 					return fmt.Errorf("写入文件失败(%s): %w", entry.ID, err)
 				}
 				fileCount++
@@ -102,10 +107,12 @@ func backupWritePackageZip(zipPath string, scope backup.Scope, manifest backup.M
 				break
 			}
 			includedEntries++
-			progress := 20 + int(float64(i+1)/float64(totalEntries)*70)
-			emit("writing", progress, fmt.Sprintf("组件完成：%s（新增 %d 个文件）", meta.ComponentName, entryAddedFiles), meta)
+			emit("packing", endProgress, fmt.Sprintf("已打包 %d 个文件", entryAddedFiles), meta)
 		}
-		emit("writing", 94, "正在写入备份清单...", nil)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		emit("finalizing", 0, "正在写入备份清单", nil)
 		manifestData, err := json.MarshalIndent(manifest, "", "  ")
 		if err != nil {
 			return err
@@ -124,7 +131,6 @@ func backupWritePackageZip(zipPath string, scope backup.Scope, manifest backup.M
 	closeErr := w.Close()
 	fileCloseErr := f.Close()
 	if writeErr != nil {
-		emit("error", 100, writeErr.Error(), nil)
 		_ = os.Remove(tmpPath)
 		return 0, 0, 0, writeErr
 	}
@@ -138,6 +144,10 @@ func backupWritePackageZip(zipPath string, scope backup.Scope, manifest backup.M
 		_ = os.Remove(tmpPath)
 		return 0, 0, 0, fileCloseErr
 	}
+	if err := ctx.Err(); err != nil {
+		_ = os.Remove(tmpPath)
+		return 0, 0, 0, err
+	}
 	if err := os.Rename(tmpPath, zipPath); err != nil {
 		emit("error", 100, err.Error(), nil)
 		_ = os.Remove(tmpPath)
@@ -149,7 +159,49 @@ func backupWritePackageZip(zipPath string, scope backup.Scope, manifest backup.M
 	return includedEntries, skippedEntries, fileCount, nil
 }
 
-func backupZipAddDir(w *zip.Writer, srcDir, archiveBase, outputZipPath, outputMetadataPath string, progress func(int64)) (backupArchiveStats, error) {
+func backupPackingProgress(size int64, start, end int, meta *backupProgressMeta, emit func(string, int, string, *backupProgressMeta)) func(int64) {
+	var last time.Time
+	return func(read int64) {
+		now := time.Now()
+		if now.Sub(last) < 500*time.Millisecond {
+			return
+		}
+		last = now
+		progress := start
+		if size > 0 && end > start {
+			progress += min(end-start-1, int(float64(min(read, size))/float64(size)*float64(end-start)))
+		}
+		emit("packing", progress, fmt.Sprintf("已读取 %s / %s", formatBackupFileSize(read), formatBackupFileSize(max(size, read))), meta)
+	}
+}
+
+func backupArchiveDirectorySize(ctx context.Context, root, zipPath, metadataPath string) (int64, error) {
+	var size int64
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !entry.Type().IsRegular() || backupArchiveFileExcluded(path, zipPath, metadataPath) {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		size += info.Size()
+		return nil
+	})
+	return size, err
+}
+
+func backupArchiveFileExcluded(path, zipPath, metadataPath string) bool {
+	return backupSamePath(path, zipPath) || backupSamePath(path, zipPath+".tmp") || backupSamePath(path, metadataPath) || backupSamePath(path, metadataPath+".tmp")
+}
+
+func backupZipAddDir(ctx context.Context, w *zip.Writer, srcDir, archiveBase, outputZipPath, outputMetadataPath string, progress func(int64)) (backupArchiveStats, error) {
 	base := strings.TrimSuffix(filepath.ToSlash(strings.TrimSpace(archiveBase)), "/")
 	if base == "" {
 		return backupArchiveStats{}, fmt.Errorf("archive base 不能为空")
@@ -162,7 +214,10 @@ func backupZipAddDir(w *zip.Writer, srcDir, archiveBase, outputZipPath, outputMe
 		if err != nil {
 			return err
 		}
-		if backupSamePath(path, outputZipPath) || backupSamePath(path, outputZipPath+".tmp") || backupSamePath(path, outputMetadataPath) || backupSamePath(path, outputMetadataPath+".tmp") {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if backupArchiveFileExcluded(path, outputZipPath, outputMetadataPath) {
 			return nil
 		}
 		if d.Type()&os.ModeSymlink != 0 {
@@ -181,7 +236,7 @@ func backupZipAddDir(w *zip.Writer, srcDir, archiveBase, outputZipPath, outputMe
 			_, err := w.Create(strings.TrimSuffix(targetName, "/") + "/")
 			return err
 		}
-		if err := backupZipAddFile(w, path, targetName, &stats, progress); err != nil {
+		if err := backupZipAddFile(ctx, w, path, targetName, &stats, progress); err != nil {
 			return err
 		}
 		return nil
@@ -189,7 +244,7 @@ func backupZipAddDir(w *zip.Writer, srcDir, archiveBase, outputZipPath, outputMe
 	return stats, err
 }
 
-func backupZipAddFile(w *zip.Writer, srcFile, archivePath string, stats *backupArchiveStats, progress func(int64)) error {
+func backupZipAddFile(ctx context.Context, w *zip.Writer, srcFile, archivePath string, stats *backupArchiveStats, progress func(int64)) error {
 	info, err := os.Stat(srcFile)
 	if err != nil {
 		return err
@@ -213,7 +268,7 @@ func backupZipAddFile(w *zip.Writer, srcFile, archivePath string, stats *backupA
 	if stats == nil {
 		return fmt.Errorf("备份条目统计器不能为空")
 	}
-	return stats.addFileWithProgress(header.Name, srcFile, writer, func(bytesWritten int64) {
+	return stats.addFileWithProgress(ctx, header.Name, srcFile, writer, func(bytesWritten int64) {
 		if progress != nil {
 			progress(stats.byteSize + bytesWritten)
 		}

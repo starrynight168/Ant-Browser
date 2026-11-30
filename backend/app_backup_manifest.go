@@ -2,6 +2,7 @@ package backend
 
 import (
 	"ant-chrome/backend/internal/backup"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -82,17 +83,29 @@ func newBackupArchiveStats() backupArchiveStats {
 }
 
 func (s *backupArchiveStats) addFile(archivePath, sourcePath string, destination io.Writer) error {
-	return s.addFileWithProgress(archivePath, sourcePath, destination, nil)
+	return s.addFileWithProgress(context.Background(), archivePath, sourcePath, destination, nil)
 }
 
-func (s *backupArchiveStats) addFileWithProgress(archivePath, sourcePath string, destination io.Writer, progress func(int64)) error {
+func (s *backupArchiveStats) addFileWithProgress(ctx context.Context, archivePath, sourcePath string, destination io.Writer, progress func(int64)) error {
 	in, err := os.Open(sourcePath)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
 
-	return s.addReader(archivePath, in, destination, progress)
+	return s.addReader(archivePath, backupContextReader{ctx, in}, destination, progress)
+}
+
+type backupContextReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (r backupContextReader) Read(buffer []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(buffer)
 }
 
 func (s *backupArchiveStats) addReader(archivePath string, source io.Reader, destination io.Writer, progress func(int64)) error {

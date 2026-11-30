@@ -5,6 +5,7 @@ import (
 	"ant-chrome/backend/internal/backup/channels/openlist"
 	"ant-chrome/backend/internal/backup/channels/s3"
 	"ant-chrome/backend/internal/config"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -15,12 +16,80 @@ import (
 
 // BackupCreatePackage 创建一份备份包，并按目的地选择保存到本地和/或上传到远程渠道。
 func (a *App) BackupCreatePackage(input map[string]string) (map[string]interface{}, error) {
-	if err := a.lockBackupMaintenance(); err != nil {
-		a.backupEmitExportProgress("error", 100, fmt.Sprintf("备份失败: %v", err))
-		return nil, err
+	if a == nil {
+		return nil, fmt.Errorf("应用未初始化")
 	}
-	defer a.maintenanceMu.Unlock()
+	parent := a.ctx
+	if parent == nil {
+		parent = context.Background()
+	}
+	a.backupCreationMu.Lock()
+	if a.backupCreationCancel != nil {
+		a.backupCreationMu.Unlock()
+		return nil, fmt.Errorf("已有备份任务正在运行")
+	}
+	ctx, cancel := context.WithCancel(parent)
+	a.backupCreationID = input["operationId"]
+	a.backupCreationCancel = cancel
+	a.backupCreationMu.Unlock()
+	creationProgress := func(phase string, progress int, message string) {
+		a.backupEmitProgressWithTransfer("backup:export:progress", phase, progress, message, nil, nil, input["operationId"])
+	}
+	locked := false
+	defer func() {
+		a.backupCreationMu.Lock()
+		a.backupCreationID = ""
+		a.backupCreationCancel = nil
+		a.backupCreationOwnsLock = false
+		a.backupCreationMu.Unlock()
+		cancel()
+		if locked {
+			a.maintenanceMu.Unlock()
+		}
+	}()
 
+	err := a.lockMaintenanceWithNoticeContext(ctx, func() {
+		creationProgress("preparing", 0, "等待其他维护任务完成…")
+	})
+	var result map[string]interface{}
+	if err == nil {
+		locked = true
+		a.backupCreationMu.Lock()
+		a.backupCreationOwnsLock = true
+		a.backupCreationMu.Unlock()
+		result, err = a.backupCreatePackage(ctx, input)
+	}
+	if ctx.Err() != nil && err != nil {
+		message := "已取消备份"
+		if result["localSaved"] == true || result["remoteUploaded"] == true {
+			message += "，已保存的备份文件已保留"
+		}
+		creationProgress("cancelled", 0, message)
+		return map[string]interface{}{"cancelled": true, "message": message}, nil
+	}
+	if !locked && err != nil {
+		creationProgress("error", 0, err.Error())
+	}
+	return result, err
+}
+
+func (a *App) BackupActiveCreation() string {
+	a.backupCreationMu.Lock()
+	defer a.backupCreationMu.Unlock()
+	return a.backupCreationID
+}
+
+func (a *App) BackupCancelCreation(operationID string) bool {
+	a.backupCreationMu.Lock()
+	defer a.backupCreationMu.Unlock()
+	if operationID == "" || a.backupCreationID != operationID || a.backupCreationCancel == nil {
+		return false
+	}
+	a.backupCreationCancel()
+	return true
+}
+
+func (a *App) backupCreatePackage(ctx context.Context, input map[string]string) (map[string]interface{}, error) {
 	localEnabled := backupDestinationFlag(input, "local", "localEnabled")
 	openListEnabled := backupDestinationFlag(input, "openList", "openlist", "openListEnabled")
 	s3Enabled := backupDestinationFlag(input, "s3", "s3Enabled")
@@ -97,9 +166,9 @@ func (a *App) BackupCreatePackage(input map[string]string) (map[string]interface
 	var result map[string]interface{}
 	portableSessionPassword := input["portableSessionPassword"]
 	if len(profileIDs) > 0 {
-		result, err = a.backupExportProfilePackageToPath(packagePath, profileIDs, portableSessionPassword)
+		result, err = a.backupExportProfilePackageWithContext(ctx, packagePath, profileIDs, portableSessionPassword)
 	} else {
-		result, err = a.backupExportPackageToPath(packagePath)
+		result, err = a.backupExportPackageWithContext(ctx, packagePath)
 	}
 	if err != nil {
 		return nil, err
@@ -133,8 +202,14 @@ func (a *App) BackupCreatePackage(input map[string]string) (map[string]interface
 		remoteFileName = backupProfilePackageFileName(profileNames, time.Now(), true)
 	}
 	for _, target := range remoteTargets {
-		outcome, uploadErr := a.backupUploadRemoteArtifacts(target, packagePath, remoteFileName)
+		if err := ctx.Err(); err != nil {
+			return result, err
+		}
+		outcome, uploadErr := a.backupUploadRemoteArtifactsWithContext(ctx, target, packagePath, remoteFileName)
 		if uploadErr != nil {
+			if ctx.Err() != nil {
+				return result, uploadErr
+			}
 			remoteErrors = append(remoteErrors, fmt.Sprintf("%s: %v", target.label, uploadErr))
 			continue
 		}
@@ -148,6 +223,9 @@ func (a *App) BackupCreatePackage(input map[string]string) (map[string]interface
 			result["remoteName"] = remoteFile.Name
 			result["remoteSize"] = remoteFile.Size
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return result, err
 	}
 	if len(remoteWarnings) > 0 {
 		result["remoteWarning"] = strings.Join(remoteWarnings, "; ")
@@ -207,12 +285,19 @@ func (a *App) lockBackupImportMaintenance() error {
 }
 
 func (a *App) lockMaintenanceWithNotice(notice func()) error {
+	return a.lockMaintenanceWithNoticeContext(context.Background(), notice)
+}
+
+func (a *App) lockMaintenanceWithNoticeContext(ctx context.Context, notice func()) error {
 	if a == nil {
 		return fmt.Errorf("应用未初始化")
 	}
 	startedAt := time.Now()
 	waitingNotified := false
 	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if a.maintenanceMu.TryLock() {
 			return nil
 		}
@@ -223,7 +308,11 @@ func (a *App) lockMaintenanceWithNotice(notice func()) error {
 		if time.Since(startedAt) >= backupMaintenanceWaitTimeout {
 			return fmt.Errorf("已有维护任务正在执行，请稍后重试")
 		}
-		time.Sleep(250 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
 	}
 }
 

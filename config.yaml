@@ -93,7 +93,6 @@ automation:
 backup:
     channels:
         openlist:
-            remote_path: ant-chrome/backups
             auth_mode: token
     schedule:
         enabled: false

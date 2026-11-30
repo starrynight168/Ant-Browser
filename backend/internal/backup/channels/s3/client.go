@@ -366,6 +366,34 @@ func reportUploadVerification(progress channels.UploadProgressFunc, totalBytes i
 	})
 }
 
+func (client *Client) DeleteBackupFile(ctx context.Context, fileName string) error {
+	name, err := cleanFileName(fileName)
+	if err != nil {
+		name, err = cleanMetadataFileName(fileName)
+		if err != nil {
+			return err
+		}
+	}
+	target, err := client.objectURLForName(name)
+	if err != nil {
+		return err
+	}
+	request, err := http.NewRequestWithContext(ensureContext(ctx), http.MethodDelete, target.String(), nil)
+	if err != nil {
+		return err
+	}
+	client.signRequest(request, time.Now().UTC(), emptyPayloadHash)
+	response, err := client.httpClient.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusNotFound && (response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices) {
+		return responseError(response, "删除 S3 备份")
+	}
+	return nil
+}
+
 func (client *Client) Download(ctx context.Context, fileName, localPath string) error {
 	ctx = ensureContext(ctx)
 	cleanName, err := cleanFileName(fileName)

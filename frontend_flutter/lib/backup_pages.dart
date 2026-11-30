@@ -1,9 +1,25 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'app_bridge.dart';
 import 'prism_widgets.dart';
+
+String _backupErrorMessage(Object error) =>
+    error is StateError ? '${error.message}' : error.toString();
+
+String _backupConnectionResult(BuildContext context, String service, bool ok) {
+  if (Localizations.localeOf(context).languageCode == 'zh') {
+    return '$service 连接测试${ok ? '成功' : '失败'}';
+  }
+  return '$service connection test ${ok ? 'passed' : 'failed'}';
+}
+
+String _backupSettingsSaved(BuildContext context) =>
+    Localizations.localeOf(context).languageCode == 'zh'
+    ? '设置已保存'
+    : 'Settings saved';
 
 String _formatTransferRate(dynamic rawBps) {
   final bps = (rawBps is num)
@@ -96,7 +112,10 @@ class _TestResultState {
   final String message;
 }
 
-typedef BackupExportDraft = ({Set<String> destinations, List<String> profileIds});
+typedef BackupExportDraft = ({
+  Set<String> destinations,
+  List<String>? profileIds,
+});
 
 class BackupPage extends StatefulWidget {
   const BackupPage({
@@ -551,11 +570,15 @@ class _BackupPageState extends State<BackupPage>
   Map<String, String> _s3Payload = {};
   Map<String, dynamic> _scheduleSettings = {};
   bool _loading = true;
-  bool _loadingRemote = false;
+  final Set<int> _loadingRemote = {};
+  final Map<int, String> _remoteHistoryErrors = {};
   String _busy = '';
 
   Map<String, dynamic>? _activeProgress;
   String _progressKind = '';
+  String? _backupOperationId;
+  String? _finishedBackupOperationId;
+  bool _cancelRequested = false;
   final List<String> _progressLogs = [];
   late final void Function() _removeExportProgressListener;
   late final void Function() _removeImportProgressListener;
@@ -574,7 +597,11 @@ class _BackupPageState extends State<BackupPage>
     _load().then((_) {
       if (!mounted) return;
       final draft = widget.takeExportDraft();
-      if (draft != null) _continueBackup(draft);
+      if (draft != null) {
+        unawaited(_continueBackup(draft));
+      } else {
+        unawaited(_resumeBackupProgress());
+      }
     });
   }
 
@@ -588,24 +615,47 @@ class _BackupPageState extends State<BackupPage>
   void _onProgressEvent(String kind, dynamic payload) {
     if (!mounted || payload is! Map) return;
     final event = Map<String, dynamic>.from(payload);
+    final phase = event['phase'];
+    final operationId = event['operationId'] as String?;
+    if (operationId != null && operationId == _finishedBackupOperationId) {
+      return;
+    }
+    if (const {'cancelled', 'done', 'error'}.contains(phase)) {
+      if (kind == 'export' && operationId != null) {
+        _finishedBackupOperationId = operationId;
+      }
+      if (_progressKind == kind &&
+          (operationId == null || _backupOperationId == null || _backupOperationId == operationId)) {
+        final refresh = operationId != null && _backupOperationId == operationId && _busy.isEmpty;
+        setState(() {
+          _clearProgress();
+          if (kind == 'export' && operationId != null) {
+            if (_backupOperationId == operationId) _backupOperationId = null;
+            _cancelRequested = false;
+          }
+        });
+        if (refresh) {
+          final message = (event['message'] ?? '').toString().trim();
+          if (message.isNotEmpty) _message(message);
+          unawaited(_load());
+        }
+      }
+      return;
+    }
+    if (kind == 'export' && _cancelRequested) return;
     final ts = (event['timestamp'] ?? '').toString().trim();
     final msg = (event['message'] ?? '').toString().trim();
     final comp = (event['componentName'] ?? '').toString().trim();
-    final idx = (event['entryIndex'] as num?)?.toInt() ?? 0;
-    final total = (event['entryTotal'] as num?)?.toInt() ?? 0;
-    final rate = _formatTransferRate(event['bytesPerSecond']);
-    final parts = <String>[
-      if (ts.isNotEmpty) '[$ts]',
-      if (comp.isNotEmpty) comp,
-      if (msg.isNotEmpty) msg,
-      if (idx > 0 && total > 0) '($idx/$total)',
-      if (rate.isNotEmpty) rate,
-    ];
+    final logMessage = phase == 'packing' && comp.isNotEmpty ? '$comp · $msg' : msg;
+    final isTransferUpdate = phase == 'uploading' && (event['bytesTransferred'] as num? ?? 0) > 0;
+    final isPackingUpdate = phase == 'packing' && msg.startsWith('已读取 ');
     setState(() {
+      if (_activeProgress == null || _progressKind != kind) _clearProgress();
       _progressKind = kind;
+      if (kind == 'export' && operationId != null) _backupOperationId = operationId;
       _activeProgress = event;
-      if (parts.isNotEmpty) {
-        final line = parts.join(' ');
+      if (logMessage.isNotEmpty && !isTransferUpdate && !isPackingUpdate) {
+        final line = ts.isEmpty ? logMessage : '[$ts] $logMessage';
         if (_progressLogs.isEmpty || _progressLogs.last != line) {
           _progressLogs.add(line);
           if (_progressLogs.length > 200) {
@@ -614,6 +664,38 @@ class _BackupPageState extends State<BackupPage>
         }
       }
     });
+  }
+
+  Future<void> _resumeBackupProgress() async {
+    try {
+      final operationId = await AppBridge.call('BackupActiveCreation');
+      if (!mounted || _backupOperationId != null || operationId is! String ||
+          operationId.isEmpty || operationId == _finishedBackupOperationId) return;
+      setState(() {
+        _backupOperationId = operationId;
+        _progressKind = 'export';
+        _activeProgress ??= {'message': '正在备份…'};
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _cancelBackup() async {
+    final operationId = _backupOperationId;
+    if (operationId == null || _cancelRequested) return;
+    setState(() => _cancelRequested = true);
+    try {
+      final cancelled = await AppBridge.call('BackupCancelCreation', [operationId]);
+      if (mounted && cancelled != true) setState(() => _cancelRequested = false);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _cancelRequested = false);
+      _message(_backupErrorMessage(error));
+    }
+  }
+
+  void _clearProgress() {
+    _activeProgress = null;
+    _progressLogs.clear();
   }
 
   Future<void> _load() async {
@@ -628,11 +710,14 @@ class _BackupPageState extends State<BackupPage>
           .whereType<Map>()
           .map((row) => Map<String, dynamic>.from(row))
           .toList();
-      await _loadRemoteMetadata();
     } catch (error) {
       if (mounted) _message(error.toString());
     }
-    if (mounted) setState(() => _loading = false);
+    if (!mounted) return;
+    await _loadRemoteMetadata();
+    if (!mounted) return;
+    setState(() => _loading = false);
+    _refreshRemoteHistory();
   }
 
   Future<void> _loadRemoteMetadata() async {
@@ -645,7 +730,7 @@ class _BackupPageState extends State<BackupPage>
             map['authConfigured'] == true;
         _openListPayload = {
           'baseURL': (map['baseURL'] ?? '').toString(),
-          'remotePath': (map['remotePath'] ?? 'ant-chrome/backups').toString(),
+          'remotePath': (map['remotePath'] ?? '').toString(),
           'authMode': (map['authMode'] ?? 'token').toString(),
           'username': (map['username'] ?? '').toString(),
           'password': '',
@@ -689,22 +774,29 @@ class _BackupPageState extends State<BackupPage>
     if (!_openListConfigured) {
       _openListLoaded = false;
       _openListBackups = [];
+      _remoteHistoryErrors.remove(1);
     }
     if (!_s3Configured) {
       _s3Loaded = false;
       _s3Backups = [];
+      _remoteHistoryErrors.remove(2);
     }
+  }
 
-    if (_historyTab == 1 && _openListConfigured) {
-      await _loadOpenListBackups();
-    } else if (_historyTab == 2 && _s3Configured) {
-      await _loadS3Backups();
+  void _refreshRemoteHistory() {
+    if (_historyTab == 1) {
+      unawaited(_loadOpenListBackups());
+    } else if (_historyTab == 2) {
+      unawaited(_loadS3Backups());
     }
   }
 
   Future<void> _loadOpenListBackups() async {
-    if (!_openListConfigured) return;
-    if (mounted) setState(() => _loadingRemote = true);
+    if (!mounted || !_openListConfigured || _loadingRemote.contains(1)) return;
+    setState(() {
+      _loadingRemote.add(1);
+      _remoteHistoryErrors.remove(1);
+    });
     try {
       final value = await AppBridge.call('BackupOpenListList', [
         _openListPayload,
@@ -715,15 +807,18 @@ class _BackupPageState extends State<BackupPage>
           .toList();
       _openListLoaded = true;
     } catch (error) {
-      if (mounted) _message('读取 OpenList 备份失败：$error');
+      _remoteHistoryErrors[1] = _backupErrorMessage(error);
     } finally {
-      if (mounted) setState(() => _loadingRemote = false);
+      if (mounted) setState(() => _loadingRemote.remove(1));
     }
   }
 
   Future<void> _loadS3Backups() async {
-    if (!_s3Configured) return;
-    if (mounted) setState(() => _loadingRemote = true);
+    if (!mounted || !_s3Configured || _loadingRemote.contains(2)) return;
+    setState(() {
+      _loadingRemote.add(2);
+      _remoteHistoryErrors.remove(2);
+    });
     try {
       final value = await AppBridge.call('BackupS3List', [_s3Payload]);
       _s3Backups = (value as List? ?? [])
@@ -732,9 +827,9 @@ class _BackupPageState extends State<BackupPage>
           .toList();
       _s3Loaded = true;
     } catch (error) {
-      if (mounted) _message('读取 S3 备份失败：$error');
+      _remoteHistoryErrors[2] = _backupErrorMessage(error);
     } finally {
-      if (mounted) setState(() => _loadingRemote = false);
+      if (mounted) setState(() => _loadingRemote.remove(2));
     }
   }
 
@@ -749,26 +844,44 @@ class _BackupPageState extends State<BackupPage>
   }) async {
     setState(() {
       _busy = key;
-      if (resetProgress) {
-        _activeProgress = null;
-        _progressLogs.clear();
+      if (resetProgress) _clearProgress();
+      if (key == 'backup') {
+        _progressKind = 'export';
+        _activeProgress = {'message': '正在准备备份…'};
       }
     });
     try {
       final result = await action();
+      if (!mounted) return;
       if (result is Map) {
-        final summary = _formatBackupResultSummary(
-          Map<String, dynamic>.from(result),
-        );
-        if (result['cancelled'] != true) {
-          _message(summary);
+        if (result['cancelled'] == true) {
+          if (resetProgress) setState(_clearProgress);
+          if (key == 'backup' && result['message'] is String) {
+            _message(result['message'] as String);
+            await _load();
+          }
+          return;
         }
+        _message(_formatBackupResultSummary(Map<String, dynamic>.from(result)));
       }
       await _load();
     } catch (error) {
-      if (mounted) _message(error.toString());
+      if (mounted) {
+        final message = _backupErrorMessage(error);
+        _message(message);
+      }
     } finally {
-      if (mounted) setState(() => _busy = '');
+      if (mounted) {
+        setState(() {
+          _busy = '';
+          if (key == 'backup') {
+            _finishedBackupOperationId = _backupOperationId ?? _finishedBackupOperationId;
+            _backupOperationId = null;
+            _cancelRequested = false;
+            _clearProgress();
+          }
+        });
+      }
     }
   }
 
@@ -1078,6 +1191,30 @@ class _BackupPageState extends State<BackupPage>
         [channel == 'openlist' ? _openListPayload : _s3Payload, fileName],
       );
     });
+  }
+
+  Future<void> _deleteBackup(String channel, Map<String, dynamic> backup) async {
+    final name = (backup['name'] ?? '').toString();
+    if (name.isEmpty || _busy.isNotEmpty || _backupOperationId != null) return;
+    final location = switch (channel) {
+      'openlist' => 'OpenList',
+      's3' => 'S3',
+      _ => '本地',
+    };
+    final accepted = await showPrismConfirmDialog(
+      context: context,
+      title: '删除备份？',
+      message: '将从 $location 删除「$name」及可识别的备份元数据。',
+      confirmLabel: '删除',
+      destructive: true,
+    );
+    if (!accepted || !mounted || _busy.isNotEmpty || _backupOperationId != null) return;
+    await _run('delete', () => AppBridge.call('BackupDelete', [
+      channel,
+      name,
+      backup['metadataOrphan'] == true,
+      backup['metadataAvailable'] == true,
+    ]));
   }
 
   Future<List<String>?> _selectProfileIds() async {
@@ -1430,7 +1567,8 @@ class _BackupPageState extends State<BackupPage>
     return destinations;
   }
 
-  Future<void> _createBackup() async {
+  Future<void> _createBackup({Set<String>? fixedDestinations}) async {
+    if (_backupOperationId != null) return;
     final scope = await showPrismDialog<bool>(
       context: context,
       useRootNavigator: false,
@@ -1454,7 +1592,7 @@ class _BackupPageState extends State<BackupPage>
       ),
     );
     if (!mounted || scope == null) return;
-    final destinations = await _selectDestinations();
+    final destinations = fixedDestinations ?? await _selectDestinations();
     if (destinations == null) return;
     List<String> profileIds = [];
     if (scope) {
@@ -1468,6 +1606,10 @@ class _BackupPageState extends State<BackupPage>
 
   Future<void> _continueBackup(BackupExportDraft draft) async {
     final (:destinations, :profileIds) = draft;
+    if (profileIds == null) {
+      await _createBackup(fixedDestinations: destinations);
+      return;
+    }
     if (destinations.contains('openlist') && !_openListConfigured) {
       _message('保存 OpenList 设置后将继续备份');
       widget.onConfigureExport('openlist', draft);
@@ -1484,6 +1626,15 @@ class _BackupPageState extends State<BackupPage>
       if (!mounted || password == null) return;
       portableSessionPassword = password;
     }
+    if (destinations.length == 1) {
+      _historyTab = switch (destinations.single) {
+        'openlist' => 1,
+        's3' => 2,
+        _ => 0,
+      };
+    }
+    final operationId = DateTime.now().microsecondsSinceEpoch.toString();
+    _backupOperationId = operationId;
     await _run(
       'backup',
       () => AppBridge.call('BackupCreatePackage', [
@@ -1491,6 +1642,7 @@ class _BackupPageState extends State<BackupPage>
           'local': destinations.contains('local').toString(),
           'openList': destinations.contains('openlist').toString(),
           's3': destinations.contains('s3').toString(),
+          'operationId': operationId,
           if (profileIds.isNotEmpty) 'profileIds': jsonEncode(profileIds),
           if (portableSessionPassword.isNotEmpty)
             'portableSessionPassword': portableSessionPassword,
@@ -1518,10 +1670,8 @@ class _BackupPageState extends State<BackupPage>
   Widget _buildProgressSection() {
     final event = _activeProgress!;
     final colors = prism.Theme.of(context).colorScheme;
+    final phase = event['phase'];
     final progressNum = (event['progress'] as num?)?.toDouble();
-    final progressValue = progressNum == null
-        ? null
-        : (progressNum / 100).clamp(0.0, 1.0);
     final componentName = (event['componentName'] ?? '').toString().trim();
     final message = (event['message'] ?? '').toString().trim();
     final entryIndex = (event['entryIndex'] as num?)?.toInt() ?? 0;
@@ -1529,16 +1679,29 @@ class _BackupPageState extends State<BackupPage>
     final rate = _formatTransferRate(event['bytesPerSecond']);
     final transferred = (event['bytesTransferred'] as num?)?.toInt() ?? 0;
     final totalBytes = (event['totalBytes'] as num?)?.toInt() ?? 0;
-    final kindLabel = _progressKind == 'import' ? '正在恢复备份' : '正在导出备份';
-    final title = componentName.isEmpty
-        ? kindLabel
-        : '$kindLabel · $componentName';
+    final progressValue = switch (phase) {
+      'uploading' => totalBytes > 0 ? transferred / totalBytes : null,
+      'packing' => progressNum == null ? null : progressNum / 100,
+      _ => _progressKind == 'import' && progressNum != null
+          ? progressNum / 100
+          : null,
+    };
+    final kindLabel = switch (phase) {
+      'packing' => '正在打包备份',
+      'uploading' => '正在上传备份',
+      'verifying' => '正在确认远端备份',
+      'finalizing' => '正在整理备份文件',
+      _ => _progressKind == 'import' ? '正在恢复备份' : '正在导出备份',
+    };
+    final title = _cancelRequested ? '正在取消备份…' : kindLabel;
+    final showTransferDetails = phase != 'uploading' || message.isEmpty;
     final subtitleParts = <String>[
+      if (entryIndex > 0 && entryTotal > 0) '$entryIndex / $entryTotal',
+      if (componentName.isNotEmpty) componentName,
       if (message.isNotEmpty) message,
-      if (entryIndex > 0 && entryTotal > 0) '条目 $entryIndex / $entryTotal',
-      if (transferred > 0 && totalBytes > 0)
+      if (showTransferDetails && transferred > 0 && totalBytes > 0)
         '${formatByteSize(transferred, fallback: '0 B')} / ${formatByteSize(totalBytes, fallback: '0 B')}',
-      if (rate.isNotEmpty) '速度 $rate',
+      if (showTransferDetails && rate.isNotEmpty) '速度 $rate',
     ];
 
     return Column(
@@ -1547,15 +1710,11 @@ class _BackupPageState extends State<BackupPage>
         PrismProgressPanel(
           title: title,
           subtitle: subtitleParts.join(' · '),
-          progress: progressValue,
-          trailing: _busy.isEmpty
-              ? prism.IconButton(
-                  tooltip: '关闭进度面板',
-                  onPressed: () => setState(() {
-                    _activeProgress = null;
-                    _progressLogs.clear();
-                  }),
-                  icon: const PrismGlyph(AntGlyphs.close, size: 15),
+          progress: _cancelRequested ? null : progressValue?.clamp(0.0, 1.0),
+          trailing: _progressKind == 'export' && _backupOperationId != null
+              ? prism.OutlinedButton(
+                  onPressed: _cancelRequested ? null : _cancelBackup,
+                  child: const Text('取消备份'),
                 )
               : null,
         ),
@@ -1572,11 +1731,12 @@ class _BackupPageState extends State<BackupPage>
                   vertical: 8,
                 ),
                 shrinkWrap: true,
+                reverse: true,
                 itemCount: _progressLogs.length,
                 itemBuilder: (context, index) => Padding(
                   padding: const EdgeInsets.symmetric(vertical: 1.5),
                   child: Text(
-                    _progressLogs[index],
+                    _progressLogs[_progressLogs.length - 1 - index],
                     style: TextStyle(
                       fontFamily: prismMonoFontFamily,
                       fontSize: 11.5,
@@ -1744,6 +1904,13 @@ class _BackupPageState extends State<BackupPage>
                     icon: const PrismGlyph(AntGlyphs.restore, size: 15),
                     label: const Text('合并恢复'),
                   ),
+                  prism.IconButton(
+                    tooltip: '删除备份',
+                    onPressed: _busy.isEmpty && _backupOperationId == null && name.isNotEmpty
+                        ? () => _deleteBackup(channel, backup)
+                        : null,
+                    icon: const PrismGlyph(AntGlyphs.delete, size: 18),
+                  ),
                 ],
               ),
             ],
@@ -1765,8 +1932,20 @@ class _BackupPageState extends State<BackupPage>
   }
 
   Widget _buildHistoryBody() {
-    if (_loading || _loadingRemote) {
+    if (_loading || _loadingRemote.contains(_historyTab)) {
       return const Center(child: PrismProgressIndicator());
+    }
+    if (_remoteHistoryErrors[_historyTab] case final error?) {
+      final openList = _historyTab == 1;
+      return PrismEmptyState(
+        title: openList ? '读取 OpenList 备份失败' : '读取 S3 备份失败',
+        subtitle: error,
+        glyph: AntGlyphs.cloudOff,
+        action: prism.OutlinedButton(
+          onPressed: openList ? widget.onOpenOpenList : widget.onOpenS3,
+          child: const Text('检查设置'),
+        ),
+      );
     }
     if (_historyTab == 0) {
       if (_localBackups.isEmpty) {
@@ -1841,11 +2020,7 @@ class _BackupPageState extends State<BackupPage>
 
   void _selectHistoryTab(int value) {
     setState(() => _historyTab = value);
-    if (value == 1 && _openListConfigured) {
-      _loadOpenListBackups();
-    } else if (value == 2 && _s3Configured) {
-      _loadS3Backups();
-    }
+    _refreshRemoteHistory();
   }
 
   Widget _buildOverviewStrip(BuildContext context) {
@@ -1884,9 +2059,7 @@ class _BackupPageState extends State<BackupPage>
             : '未配置',
         glyph: _openListConfigured ? AntGlyphs.cloud : AntGlyphs.cloudOff,
         tone: _openListConfigured ? PrismTone.info : PrismTone.neutral,
-        onPressed: _openListConfigured
-            ? () => _selectHistoryTab(1)
-            : widget.onOpenOpenList,
+        onPressed: widget.onOpenOpenList,
         staggerIndex: 1,
         staggerDelay: const Duration(milliseconds: 45),
       ),
@@ -1897,7 +2070,7 @@ class _BackupPageState extends State<BackupPage>
             : '未配置',
         glyph: _s3Configured ? AntGlyphs.cloudUpload : AntGlyphs.cloudOff,
         tone: _s3Configured ? PrismTone.info : PrismTone.neutral,
-        onPressed: _s3Configured ? () => _selectHistoryTab(2) : widget.onOpenS3,
+        onPressed: widget.onOpenS3,
         staggerIndex: 2,
         staggerDelay: const Duration(milliseconds: 45),
       ),
@@ -1991,7 +2164,7 @@ class _BackupPageState extends State<BackupPage>
       PrismHoverMotion(
         enabled: _busy.isEmpty,
         child: prism.FilledButton.icon(
-          onPressed: _busy.isEmpty ? _createBackup : null,
+          onPressed: _busy.isEmpty && _backupOperationId == null ? _createBackup : null,
           icon: const PrismGlyph(AntGlyphs.archive, size: 15),
           label: Text(_busy == 'backup' ? '备份中…' : '立即备份'),
         ),
@@ -2115,16 +2288,28 @@ class _BackupPageState extends State<BackupPage>
 }
 
 class S3ConfigPage extends StatefulWidget {
-  const S3ConfigPage({super.key, required this.onBack, this.onSaved});
+  const S3ConfigPage({
+    super.key,
+    required this.onBack,
+    required this.onCreateBackup,
+    this.onSaved,
+  });
   final VoidCallback onBack;
+  final VoidCallback onCreateBackup;
   final VoidCallback? onSaved;
   @override
   State<S3ConfigPage> createState() => _S3ConfigPageState();
 }
 
 class OpenListConfigPage extends StatefulWidget {
-  const OpenListConfigPage({super.key, required this.onBack, this.onSaved});
+  const OpenListConfigPage({
+    super.key,
+    required this.onBack,
+    required this.onCreateBackup,
+    this.onSaved,
+  });
   final VoidCallback onBack;
+  final VoidCallback onCreateBackup;
   final VoidCallback? onSaved;
   @override
   State<OpenListConfigPage> createState() => _OpenListConfigPageState();
@@ -2133,13 +2318,15 @@ class OpenListConfigPage extends StatefulWidget {
 class _OpenListConfigPageState extends State<OpenListConfigPage>
     with _BackupProfileImportFlow<OpenListConfigPage> {
   final _url = TextEditingController();
-  final _path = TextEditingController(text: 'ant-chrome/backups');
+  final _path = TextEditingController();
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _token = TextEditingController();
   final _rate = TextEditingController(text: '0');
   String _mode = 'token';
   bool _loading = true;
+  bool _loadingFiles = false;
+  String? _filesError;
   String _busy = '';
   bool _tokenConfigured = false;
   bool _passwordConfigured = false;
@@ -2171,8 +2358,9 @@ class _OpenListConfigPageState extends State<OpenListConfigPage>
       final value = Map<String, dynamic>.from(
         await AppBridge.call('BackupOpenListGetSettings') as Map,
       );
+      if (!mounted) return;
       _url.text = (value['baseURL'] ?? '').toString();
-      _path.text = (value['remotePath'] ?? 'ant-chrome/backups').toString();
+      _path.text = (value['remotePath'] ?? '').toString();
       _username.text = (value['username'] ?? '').toString();
       _mode = (value['authMode'] ?? 'token').toString();
       _tokenConfigured = value['tokenConfigured'] == true;
@@ -2180,7 +2368,9 @@ class _OpenListConfigPageState extends State<OpenListConfigPage>
           value['passwordConfigured'] == true ||
           (_mode == 'basic' && value['authConfigured'] == true);
       _rate.text = (value['uploadRateLimitMBps'] ?? 0).toString();
-      if (_url.text.isNotEmpty) await _loadFiles();
+      if (_url.text.isNotEmpty && value['authConfigured'] == true) {
+        unawaited(_refreshFiles());
+      }
     } catch (error) {
       if (mounted) showPrismNotice(context, error.toString());
     }
@@ -2253,77 +2443,66 @@ class _OpenListConfigPageState extends State<OpenListConfigPage>
     if (mounted) setState(() {});
   }
 
+  Future<void> _refreshFiles() async {
+    if (_loadingFiles) return;
+    setState(() {
+      _loadingFiles = true;
+      _filesError = null;
+      _files = [];
+    });
+    try {
+      await _loadFiles();
+    } catch (error) {
+      _filesError = _backupErrorMessage(error);
+    } finally {
+      if (mounted) setState(() => _loadingFiles = false);
+    }
+  }
+
   Future<void> _action(String action) async {
-    if (action != 'list') {
-      final validationError = _validateForm();
-      if (validationError != null) {
-        setState(
-          () => _testResult = _TestResultState(
-            ok: false,
-            message: validationError,
-          ),
-        );
-        showPrismNotice(context, validationError);
-        return;
-      }
+    final validationError = _validateForm();
+    if (validationError != null) {
+      setState(
+        () => _testResult = _TestResultState(ok: false, message: validationError),
+      );
+      showPrismNotice(context, validationError);
+      return;
     }
     setState(() => _busy = action);
     try {
       if (action == 'test') {
-        final res = await AppBridge.call('BackupOpenListTest', [_payload]);
-        final msg =
-            (res is Map ? res['message']?.toString() : null) ?? 'OpenList 连接成功';
+        await AppBridge.call('BackupOpenListTest', [_payload]);
         if (mounted) {
+          final msg = _backupConnectionResult(context, 'OpenList', true);
           setState(
             () => _testResult = _TestResultState(ok: true, message: msg),
           );
           showPrismNotice(context, msg);
         }
-      } else if (action == 'save') {
+      } else {
         await AppBridge.call('BackupOpenListSaveSettings', [_payload]);
         if (!mounted) return;
-        if (widget.onSaved case final resume?) {
-          resume();
+        if (action == 'upload') {
+          widget.onCreateBackup();
           return;
         }
-        if (_mode == 'token' && _token.text.trim().isNotEmpty) {
-          _tokenConfigured = true;
-        }
-        if (_mode == 'basic' && _password.text.isNotEmpty) {
-          _passwordConfigured = true;
-        }
-        if (mounted) {
-          setState(
-            () => _testResult = const _TestResultState(
-              ok: true,
-              message: 'OpenList 设置已保存',
-            ),
-          );
-          showPrismNotice(context, '设置已保存');
-        }
-      } else if (action == 'upload') {
-        final result = await AppBridge.call('BackupOpenListUpload', [_payload]);
-        await _loadFiles();
-        if (mounted) {
-          final summary = result is Map
-              ? _formatBackupResultSummary(Map<String, dynamic>.from(result))
-              : '备份上传完成';
-          showPrismNotice(context, summary);
-        }
-      } else {
-        await _loadFiles();
+        showPrismNotice(context, _backupSettingsSaved(context));
+        (widget.onSaved ?? widget.onBack)();
       }
     } catch (error) {
       if (mounted) {
         if (action == 'test') {
+          final msg = _backupConnectionResult(context, 'OpenList', false);
           setState(
             () => _testResult = _TestResultState(
               ok: false,
-              message: '连接测试失败：$error',
+              message: '$msg\n${_backupErrorMessage(error)}',
             ),
           );
+          showPrismNotice(context, msg);
+        } else {
+          showPrismNotice(context, _backupErrorMessage(error));
         }
-        showPrismNotice(context, error.toString());
       }
     } finally {
       if (mounted) setState(() => _busy = '');
@@ -2441,7 +2620,10 @@ class _OpenListConfigPageState extends State<OpenListConfigPage>
               const SizedBox(height: 14),
               PrismTextField(
                 controller: _path,
-                decoration: const PrismInputDecoration(labelText: '远程目录'),
+                decoration: const PrismInputDecoration(
+                  labelText: '远程目录',
+                  hintText: '留空使用 WebDAV 根目录',
+                ),
               ),
               const SizedBox(height: 14),
               PrismDropdownField<String>(
@@ -2540,7 +2722,7 @@ class _OpenListConfigPageState extends State<OpenListConfigPage>
             ),
             prism.IconButton(
               tooltip: '刷新列表',
-              onPressed: _busy.isEmpty ? () => _action('list') : null,
+              onPressed: _busy.isEmpty && !_loadingFiles ? _refreshFiles : null,
               icon: const PrismGlyph(AntGlyphs.refresh, size: 18),
             ),
             const SizedBox(width: 12),
@@ -2549,13 +2731,21 @@ class _OpenListConfigPageState extends State<OpenListConfigPage>
               child: prism.FilledButton.icon(
                 onPressed: _busy.isEmpty ? () => _action('upload') : null,
                 icon: const PrismGlyph(AntGlyphs.cloudUpload, size: 16),
-                label: Text(_busy == 'upload' ? '上传中…' : '创建并上传备份'),
+                label: Text(_busy == 'upload' ? '保存中…' : '创建并上传备份'),
               ),
             ),
           ],
         ),
         const SizedBox(height: 14),
-        if (_files.isEmpty)
+        if (_loadingFiles)
+          const Center(child: PrismProgressIndicator())
+        else if (_filesError case final error?)
+          PrismEmptyState(
+            title: '读取远程备份失败',
+            subtitle: error,
+            glyph: AntGlyphs.cloudOff,
+          )
+        else if (_files.isEmpty)
           const PrismEmptyState(title: '没有找到远程备份', glyph: AntGlyphs.cloud),
         for (final file in _files)
           PrismCard(
@@ -2610,6 +2800,8 @@ class _S3ConfigPageState extends State<S3ConfigPage>
   final Map<String, bool> _visibleCredentials = {};
   bool _pathStyle = false;
   bool _loading = true;
+  bool _loadingFiles = false;
+  String? _filesError;
   String _busy = '';
   String _revealingCredential = '';
   _TestResultState? _testResult;
@@ -2638,6 +2830,7 @@ class _S3ConfigPageState extends State<S3ConfigPage>
       final value = Map<String, dynamic>.from(
         await AppBridge.call('BackupS3GetSettings') as Map,
       );
+      if (!mounted) return;
       _endpoint.text = (value['endpoint'] ?? '').toString();
       _region.text = (value['region'] ?? 'us-east-1').toString();
       _bucket.text = (value['bucket'] ?? '').toString();
@@ -2647,7 +2840,9 @@ class _S3ConfigPageState extends State<S3ConfigPage>
         ..['accessKeyID'] = value['accessKeyIDConfigured'] == true
         ..['secretAccessKey'] = value['secretAccessKeyConfigured'] == true
         ..['sessionToken'] = value['sessionTokenConfigured'] == true;
-      if (_bucket.text.isNotEmpty) await _loadFiles();
+      if (_bucket.text.isNotEmpty && value['credentialsConfigured'] == true) {
+        unawaited(_refreshS3());
+      }
     } catch (error) {
       if (mounted) showPrismNotice(context, error.toString());
     }
@@ -2743,7 +2938,7 @@ class _S3ConfigPageState extends State<S3ConfigPage>
           ),
   );
 
-  Future<void> _action(String method) async {
+  Future<void> _action(String method, {bool createBackup = false}) async {
     final validationError = _validateForm();
     if (validationError != null) {
       setState(
@@ -2753,13 +2948,12 @@ class _S3ConfigPageState extends State<S3ConfigPage>
       showPrismNotice(context, validationError);
       return;
     }
-    setState(() => _busy = method);
+    setState(() => _busy = createBackup ? 'upload' : method);
     try {
       if (method == 'BackupS3Test') {
-        final res = await AppBridge.call(method, [_payload]);
-        final msg =
-            (res is Map ? res['message']?.toString() : null) ?? 'S3 连接测试成功';
+        await AppBridge.call(method, [_payload]);
         if (mounted) {
+          final msg = _backupConnectionResult(context, 'S3', true);
           setState(
             () => _testResult = _TestResultState(ok: true, message: msg),
           );
@@ -2768,41 +2962,27 @@ class _S3ConfigPageState extends State<S3ConfigPage>
       } else {
         await AppBridge.call('BackupS3SaveSettings', [_payload]);
         if (!mounted) return;
-        if (widget.onSaved case final resume?) {
-          resume();
+        if (createBackup) {
+          widget.onCreateBackup();
           return;
         }
-        if (_accessKey.text.trim().isNotEmpty) {
-          _credentialConfigured['accessKeyID'] = true;
-        }
-        if (_secret.text.trim().isNotEmpty) {
-          _credentialConfigured['secretAccessKey'] = true;
-        }
-        if (_token.text.trim().isNotEmpty) {
-          _credentialConfigured['sessionToken'] = true;
-        }
-        await _loadFiles();
-        if (mounted) {
-          setState(
-            () => _testResult = const _TestResultState(
-              ok: true,
-              message: 'S3 设置已保存',
-            ),
-          );
-          showPrismNotice(context, '设置已保存');
-        }
+        showPrismNotice(context, _backupSettingsSaved(context));
+        (widget.onSaved ?? widget.onBack)();
       }
     } catch (error) {
       if (mounted) {
         if (method == 'BackupS3Test') {
+          final msg = _backupConnectionResult(context, 'S3', false);
           setState(
             () => _testResult = _TestResultState(
               ok: false,
-              message: '连接测试失败：$error',
+              message: '$msg\n${_backupErrorMessage(error)}',
             ),
           );
+          showPrismNotice(context, msg);
+        } else {
+          showPrismNotice(context, _backupErrorMessage(error));
         }
-        showPrismNotice(context, error.toString());
       }
     } finally {
       if (mounted) setState(() => _busy = '');
@@ -2819,37 +2999,18 @@ class _S3ConfigPageState extends State<S3ConfigPage>
   }
 
   Future<void> _refreshS3() async {
+    if (_loadingFiles) return;
+    setState(() {
+      _loadingFiles = true;
+      _filesError = null;
+      _files = [];
+    });
     try {
       await _loadFiles();
     } catch (error) {
-      if (mounted) showPrismNotice(context, error.toString());
-    }
-  }
-
-  Future<void> _upload() async {
-    final validationError = _validateForm();
-    if (validationError != null) {
-      setState(
-        () =>
-            _testResult = _TestResultState(ok: false, message: validationError),
-      );
-      showPrismNotice(context, validationError);
-      return;
-    }
-    setState(() => _busy = 'upload');
-    try {
-      final result = await AppBridge.call('BackupS3Upload', [_payload]);
-      await _loadFiles();
-      if (mounted) {
-        final summary = result is Map
-            ? _formatBackupResultSummary(Map<String, dynamic>.from(result))
-            : '上传完成';
-        showPrismNotice(context, summary);
-      }
-    } catch (error) {
-      if (mounted) showPrismNotice(context, error.toString());
+      _filesError = _backupErrorMessage(error);
     } finally {
-      if (mounted) setState(() => _busy = '');
+      if (mounted) setState(() => _loadingFiles = false);
     }
   }
 
@@ -3055,22 +3216,32 @@ class _S3ConfigPageState extends State<S3ConfigPage>
             ),
             prism.IconButton(
               tooltip: '刷新列表',
-              onPressed: _busy.isEmpty ? _refreshS3 : null,
+              onPressed: _busy.isEmpty && !_loadingFiles ? _refreshS3 : null,
               icon: const PrismGlyph(AntGlyphs.refresh, size: 18),
             ),
             const SizedBox(width: 12),
             PrismHoverMotion(
               enabled: _busy.isEmpty,
               child: prism.FilledButton.icon(
-                onPressed: _busy.isEmpty ? _upload : null,
+                onPressed: _busy.isEmpty
+                    ? () => _action('BackupS3SaveSettings', createBackup: true)
+                    : null,
                 icon: const PrismGlyph(AntGlyphs.cloudUpload, size: 16),
-                label: Text(_busy == 'upload' ? '上传中…' : '创建并上传备份'),
+                label: Text(_busy == 'upload' ? '保存中…' : '创建并上传备份'),
               ),
             ),
           ],
         ),
         const SizedBox(height: 14),
-        if (_files.isEmpty)
+        if (_loadingFiles)
+          const Center(child: PrismProgressIndicator())
+        else if (_filesError case final error?)
+          PrismEmptyState(
+            title: '读取 S3 备份失败',
+            subtitle: error,
+            glyph: AntGlyphs.cloudOff,
+          )
+        else if (_files.isEmpty)
           const PrismEmptyState(title: '没有找到 S3 备份文件', glyph: AntGlyphs.cloud),
         for (final file in _files)
           PrismCard(

@@ -553,6 +553,12 @@ class _AntBrowserShellState extends State<AntBrowserShell> {
       _activePath = '/system/backup';
     });
   }
+
+  void _createRemoteBackup(String channel) {
+    _backupExportDraft ??= (destinations: {channel}, profileIds: null);
+    _returnToBackup(resume: true);
+  }
+
   bool _compactSidebar = false;
   bool _closeDialogOpen = false;
   bool _quickLaunchOpen = false;
@@ -1060,6 +1066,7 @@ class _AntBrowserShellState extends State<AntBrowserShell> {
                                 : _activePath == '/system/backup/s3'
                                 ? S3ConfigPage(
                                     onBack: _returnToBackup,
+                                    onCreateBackup: () => _createRemoteBackup('s3'),
                                     onSaved: _backupExportDraft == null
                                         ? null
                                         : () => _returnToBackup(resume: true),
@@ -1067,6 +1074,8 @@ class _AntBrowserShellState extends State<AntBrowserShell> {
                                 : _activePath == '/system/backup/openlist'
                                 ? OpenListConfigPage(
                                     onBack: _returnToBackup,
+                                    onCreateBackup: () =>
+                                        _createRemoteBackup('openlist'),
                                     onSaved: _backupExportDraft == null
                                         ? null
                                         : () => _returnToBackup(resume: true),

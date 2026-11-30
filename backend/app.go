@@ -55,6 +55,10 @@ type App struct {
 	backgroundTasks             sync.WaitGroup
 	backgroundTasksBlocked      bool
 	maintenanceMu               sync.Mutex
+	backupCreationMu            sync.Mutex
+	backupCreationID            string
+	backupCreationCancel        context.CancelFunc
+	backupCreationOwnsLock      bool
 	bridgeMu                    sync.Mutex
 	proxyVirtualGroupMu         sync.Mutex
 	proxyVirtualGroupCursor     map[string]int
