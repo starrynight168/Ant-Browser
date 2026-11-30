@@ -656,37 +656,78 @@ String _formatNextRefreshCountdown(String lastIso, int intervalM) {
   return mins == 0 ? '约 $hours 小时后' : '约 $hours 小时 $mins 分钟后';
 }
 
-String _formatIpHealthSummary(Map<String, dynamic>? health) {
+String _formatIpHealthLocation(Map<String, dynamic> health) {
+  final raw = health['rawData'];
+  final traceLocation = raw is Map && raw['_parser'] == 'cloudflare_trace'
+      ? raw['loc']?.toString().trim().toUpperCase()
+      : null;
+  final country =
+      [
+            health['country'],
+            health['countryCode'],
+            if (traceLocation != 'XX' && traceLocation != 'T1') traceLocation,
+          ].nonNulls
+          .map((value) => value.toString().trim())
+          .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+  final locality = [health['city'], health['region']].nonNulls
+      .map((value) => value.toString().trim())
+      .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+  return [
+    if (country.isNotEmpty) country,
+    if (locality.isNotEmpty && locality != country) locality,
+  ].join('/');
+}
+
+String _ipHealthSourceLabel(Map<String, dynamic> health) {
+  final raw = health['rawData'];
+  if (raw is Map) {
+    final name = raw['_sourceName']?.toString().trim() ?? '';
+    if (name.isNotEmpty) return name;
+  }
+  return switch ((raw is Map ? raw['_source'] : null) ?? health['source']) {
+    'ip_health' => 'IPPure',
+    'ipwhois' => 'IPWhois',
+    'cloudflare_trace' => 'Cloudflare Trace',
+    final source => source?.toString().trim() ?? '',
+  };
+}
+
+String _formatIpHealthLabel(Map<String, dynamic>? health) {
   if (health == null) return '';
-  if (health['ok'] != true) return '检测失败';
+  final source = _ipHealthSourceLabel(health);
+  if (health['ok'] != true) {
+    return ['检测失败', if (source.isNotEmpty) '检测：$source'].join(' | ');
+  }
+  final raw = health['rawData'];
+  final details = raw is Map ? raw : health;
   final parts = <String>[];
-  final fraud = health['fraudScore'] ?? health['fraud_score'] ?? health['risk'];
+  final fraud =
+      details['fraudScore'] ?? details['fraud_score'] ?? details['risk'];
   if (fraud != null && fraud.toString().trim().isNotEmpty) {
     parts.add('风险 $fraud');
   }
-  final isResidential = health['isResidential'] ?? health['residential'];
-  final ipType = (health['ipType'] ?? health['usageType'] ?? '')
+  final isResidential = details['isResidential'] ?? details['residential'];
+  final ipType = (details['ipType'] ?? details['usageType'] ?? '')
       .toString()
       .trim()
       .toLowerCase();
-  if (isResidential == true || ipType.contains('res')) {
+  if (isResidential == true || ipType == 'residential' || ipType == 'res') {
     parts.add('住宅');
-  } else if (isResidential == false ||
-      ipType.contains('dc') ||
+  } else if (ipType == 'dc' ||
       ipType.contains('data') ||
       ipType.contains('hosting')) {
     parts.add('机房');
+  } else if (isResidential == false) {
+    parts.add('非住宅');
   }
-  final country = (health['country'] ?? health['countryCode'] ?? '')
-      .toString()
-      .trim();
-  final city = (health['city'] ?? health['region'] ?? '').toString().trim();
-  final location = [
-    if (country.isNotEmpty) country,
-    if (city.isNotEmpty && city != country) city,
-  ].join('/');
+  final location = _formatIpHealthLocation(health);
   if (location.isNotEmpty) parts.add(location);
-  return parts.join(' | ');
+  if (source.isNotEmpty) parts.add('检测：$source');
+  final ip = (health['ip'] ?? '').toString().trim();
+  return [
+    ip.isEmpty ? '未返回 IP' : ip,
+    if (parts.isNotEmpty) parts.join(' | '),
+  ].join(' · ');
 }
 
 (String, PrismTone) _localizedMemberState(String rawState) {
@@ -2558,7 +2599,7 @@ socks5://user:password@proxy.example.com:1080''',
       _ipHealthResults[id] = row;
       if (mounted) setState(() {});
       final message = row['ok'] == true
-          ? 'IP 检查完成：${row['ip'] ?? '未返回 IP'} · ${row['country'] ?? row['region'] ?? ''}'
+          ? 'IP 检查完成：${_formatIpHealthLabel(row)}'
           : 'IP 检查失败：${row['error'] ?? '未知错误'}';
       if (mounted) showPrismNotice(context, message);
     } catch (error) {
@@ -2815,6 +2856,7 @@ socks5://user:password@proxy.example.com:1080''',
       return;
     }
     final rawData = result['rawData'] is Map ? result['rawData'] : result;
+    final sourceName = _ipHealthSourceLabel(result);
     await showPrismDialog<void>(
       context: context,
       useRootNavigator: false,
@@ -2827,7 +2869,7 @@ socks5://user:password@proxy.example.com:1080''',
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                '代理：${proxy['proxyName'] ?? id}  ·  来源：${result['source'] ?? '-'}  ·  时间：${result['updatedAt'] ?? '-'}',
+                '代理：${proxy['proxyName'] ?? id}  ·  检测：${sourceName.isEmpty ? result['source'] ?? '-' : sourceName}  ·  时间：${result['updatedAt'] ?? '-'}',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: prism.AppTextStyle.footnote.of(context),
@@ -2985,6 +3027,7 @@ socks5://user:password@proxy.example.com:1080''',
                         maxLines: 16,
                         decoration: const PrismInputDecoration(
                           labelText: '检测目标列表 JSON',
+                          hintText: '留空恢复内置检测目标',
                         ),
                       ),
                     ],
@@ -2999,7 +3042,10 @@ socks5://user:password@proxy.example.com:1080''',
                 prism.FilledButton(
                   onPressed: () {
                     try {
-                      final parsedTargets = jsonDecode(targets.text);
+                      final targetsText = targets.text.trim();
+                      final parsedTargets = targetsText.isEmpty
+                          ? <dynamic>[]
+                          : jsonDecode(targetsText);
                       if (parsedTargets is! List) {
                         throw const FormatException('目标列表必须是 JSON 数组');
                       }
@@ -3897,10 +3943,7 @@ socks5://user:password@proxy.example.com:1080''',
     final engine = (speed?['engine'] ?? item['lastTestEngine'] ?? '')
         .toString()
         .trim();
-    final ipSummary = _formatIpHealthSummary(health);
-    final ipAddr = health != null && health['ok'] == true
-        ? (health['ip'] ?? '').toString().trim()
-        : '';
+    final ipHealthLabel = _formatIpHealthLabel(health);
     final kernelPref = _normalizeKernel(item['preferredKernel']);
     final endpoint = _proxyEndpointSummary(item);
     final groupName = (item['groupName'] ?? '').toString().trim();
@@ -3986,12 +4029,9 @@ socks5://user:password@proxy.example.com:1080''',
                 )
               else
                 PrismBadge(label: latencyLabel, tone: latencyTone, dot: true),
-              if (ipAddr.isNotEmpty || ipSummary.isNotEmpty)
+              if (ipHealthLabel.isNotEmpty)
                 PrismBadge(
-                  label: [
-                    if (ipAddr.isNotEmpty) ipAddr,
-                    if (ipSummary.isNotEmpty) ipSummary,
-                  ].join(' · '),
+                  label: ipHealthLabel,
                   tone: health?['ok'] == true
                       ? PrismTone.info
                       : PrismTone.danger,

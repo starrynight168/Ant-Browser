@@ -3,8 +3,10 @@ package proxy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -13,11 +15,22 @@ import (
 	"ant-chrome/backend/internal/config"
 )
 
-const DefaultIPHealthURL = "https://my.ippure.com/v1/info"
+const (
+	DefaultIPHealthURL     = "https://my.ippure.com/v1/info"
+	ipHealthIPWhoisURL     = "https://ipwho.is/"
+	ipHealthIPWhoisSource  = "ipwhois"
+	ipHealthTraceURL       = "https://www.cloudflare.com/cdn-cgi/trace"
+	ipHealthTraceParser    = "cloudflare_trace"
+	ipHealthFallbackLimit  = 5 * time.Second
+	maxIPHealthResponseLen = 256 * 1024
+)
+
+var errIPHealthChallenge = errors.New("IP 检测接口要求浏览器验证")
 
 type IPHealthConfig struct {
 	URL     string
 	Source  string
+	Name    string
 	Parser  string
 	Timeout time.Duration
 }
@@ -46,25 +59,18 @@ func FetchIPHealthInfo(
 	if cfg == nil {
 		cfg = &IPHealthConfig{}
 	}
-	targetURL := strings.TrimSpace(cfg.URL)
-	if targetURL == "" {
-		targetURL = DefaultIPHealthURL
+	target := *cfg
+	target.URL = strings.TrimSpace(target.URL)
+	useDefaultTarget := target.URL == ""
+	if useDefaultTarget {
+		target.URL = DefaultIPHealthURL
 	}
-	timeout := cfg.Timeout
-	if timeout <= 0 {
-		timeout = 20 * time.Second
+	if target.Timeout <= 0 {
+		target.Timeout = 20 * time.Second
 	}
-	source := resolveIPHealthSource(cfg, targetURL)
-	parser := resolveIPHealthParser(cfg.Parser)
-	meta := map[string]interface{}{
-		"_source":    source,
-		"_targetUrl": targetURL,
-		"_parser":    parser,
-	}
-	if targetURL == "" {
-		meta["error"] = "IP 健康检测目标 URL 为空"
-		return meta, fmt.Errorf("IP 健康检测目标 URL 为空")
-	}
+	target.Source = resolveIPHealthSource(cfg, target.URL)
+	target.Parser = resolveIPHealthParser(target.Parser)
+	meta := ipHealthTargetMetadata(target)
 
 	src := resolveProxyConfig("", proxies, proxyId)
 	if src == "" {
@@ -72,32 +78,110 @@ func FetchIPHealthInfo(
 		return meta, fmt.Errorf("未找到代理配置")
 	}
 
-	client, releaseClient, err := buildIPHealthHTTPClient(src, proxyId, proxies, xrayMgr, singboxMgr, clashMgr, mieruMgr, connectorType, timeout)
+	client, releaseClient, err := buildIPHealthHTTPClient(src, proxyId, proxies, xrayMgr, singboxMgr, clashMgr, mieruMgr, connectorType, target.Timeout)
 	if err != nil {
 		meta["error"] = err.Error()
-		return meta, fmt.Errorf("创建 IP 健康检测客户端失败（source=%s）: %w", source, err)
+		return meta, fmt.Errorf("创建 IP 健康检测客户端失败（source=%s）: %w", target.Source, err)
 	}
 	defer releaseClient()
 
-	req, err := http.NewRequest(http.MethodGet, targetURL, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), target.Timeout)
+	defer cancel()
+	return fetchIPHealthWithFallback(ctx, client, target, useDefaultTarget)
+}
+
+func ipHealthTargetMetadata(target IPHealthConfig) map[string]interface{} {
+	name := strings.TrimSpace(target.Name)
+	if name == "" {
+		switch target.Source {
+		case "ip_health":
+			name = "IPPure"
+		case ipHealthIPWhoisSource:
+			name = "IPWhois"
+		case ipHealthTraceParser:
+			name = "Cloudflare Trace"
+		default:
+			name = target.Source
+		}
+	}
+	return map[string]interface{}{"_source": target.Source, "_sourceName": name, "_targetUrl": target.URL, "_parser": target.Parser}
+}
+
+func fetchIPHealthWithFallback(ctx context.Context, client *http.Client, target IPHealthConfig, useDefaultTarget bool) (map[string]interface{}, error) {
+	result, err := fetchIPHealthTarget(ctx, client, target)
+	if !useDefaultTarget || !errors.Is(err, errIPHealthChallenge) || ctx.Err() != nil {
+		return result, err
+	}
+	fallbacks := []IPHealthConfig{
+		{URL: ipHealthIPWhoisURL, Source: ipHealthIPWhoisSource, Name: "IPWhois", Parser: "json"},
+		{URL: ipHealthTraceURL, Source: ipHealthTraceParser, Name: "Cloudflare Trace", Parser: ipHealthTraceParser},
+	}
+	var failures []error
+	for _, fallback := range fallbacks {
+		if ctx.Err() != nil {
+			failures = append(failures, ctx.Err())
+			break
+		}
+		requestContext, cancel := context.WithTimeout(ctx, ipHealthFallbackLimit)
+		backup, backupErr := fetchIPHealthTarget(requestContext, client, fallback)
+		cancel()
+		if backupErr == nil && net.ParseIP(mapString(backup, "ip")) == nil {
+			backupErr = fmt.Errorf("响应缺少有效出口 IP")
+		}
+		if backupErr != nil {
+			failures = append(failures, fmt.Errorf("%s：%w", fallback.Source, backupErr))
+			continue
+		}
+		return backup, nil
+	}
+	combined := fmt.Errorf("IPPure 要求浏览器验证（HTTP %v），备用查询失败：%w", result["_statusCode"], errors.Join(failures...))
+	result["error"] = combined.Error()
+	return result, combined
+}
+
+func fetchIPHealthTarget(ctx context.Context, client *http.Client, target IPHealthConfig) (map[string]interface{}, error) {
+	meta := ipHealthTargetMetadata(target)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.URL, nil)
 	if err != nil {
 		meta["error"] = err.Error()
-		return meta, fmt.Errorf("创建 IP 健康检测请求失败（source=%s）: %w", source, err)
+		return meta, fmt.Errorf("创建 IP 健康检测请求失败（source=%s）: %w", target.Source, err)
 	}
-	req.Header.Set("Accept", "application/json")
+	if target.Parser == ipHealthTraceParser {
+		req.Header.Set("Accept", "text/plain")
+	} else {
+		req.Header.Set("Accept", "application/json")
+	}
 	req.Header.Set("User-Agent", "AntChrome/1.0")
 
 	resp, err := client.Do(req)
 	if err != nil {
 		meta["error"] = err.Error()
-		return meta, fmt.Errorf("调用 IP 健康检测接口失败（source=%s）: %w", source, err)
+		return meta, fmt.Errorf("调用 IP 健康检测接口失败（source=%s）: %w", target.Source, err)
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	if strings.EqualFold(strings.TrimSpace(resp.Header.Get("cf-mitigated")), "challenge") {
+		meta["_statusCode"] = resp.StatusCode
+		return meta, fmt.Errorf("%w（HTTP %d，source=%s）", errIPHealthChallenge, resp.StatusCode, target.Source)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxIPHealthResponseLen+1))
 	if err != nil {
 		meta["error"] = err.Error()
-		return meta, fmt.Errorf("读取 IP 健康检测响应失败（source=%s）: %w", source, err)
+		return meta, fmt.Errorf("读取 IP 健康检测响应失败（source=%s）: %w", target.Source, err)
+	}
+	if len(body) > maxIPHealthResponseLen {
+		return meta, fmt.Errorf("IP 健康检测响应过大（source=%s）", target.Source)
+	}
+	bodyText := strings.ToLower(strings.TrimSpace(string(body)))
+	isHTML := strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/html") ||
+		strings.HasPrefix(bodyText, "<!doctype html") || strings.HasPrefix(bodyText, "<html")
+	if isHTML && strings.Contains(bodyText, "<title>just a moment") {
+		meta["_statusCode"] = resp.StatusCode
+		return meta, fmt.Errorf("%w（HTTP %d，source=%s）", errIPHealthChallenge, resp.StatusCode, target.Source)
+	}
+	if isHTML {
+		meta["_statusCode"] = resp.StatusCode
+		return meta, fmt.Errorf("IP 检测接口返回了网页（HTTP %d，source=%s）", resp.StatusCode, target.Source)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		snippet := bodySnippet(body, 180)
@@ -105,27 +189,28 @@ func FetchIPHealthInfo(
 		meta["_statusCode"] = resp.StatusCode
 		if snippet != "" {
 			meta["_bodySnippet"] = snippet
+			return meta, fmt.Errorf("IP 健康检测 HTTP %d（source=%s）: %s", resp.StatusCode, target.Source, snippet)
 		}
-		return meta, fmt.Errorf("IP 健康检测 HTTP %d（source=%s）: %s", resp.StatusCode, source, snippet)
+		return meta, fmt.Errorf("IP 健康检测 HTTP %d（source=%s）", resp.StatusCode, target.Source)
 	}
 
-	result, err := parseIPHealthBody(body, cfg.Parser)
+	result, err := parseIPHealthBody(body, target.Parser)
 	if err != nil {
 		snippet := bodySnippet(body, 180)
 		meta["error"] = err.Error()
 		if snippet != "" {
 			meta["_bodySnippet"] = snippet
 		}
-		return meta, fmt.Errorf("IP 健康检测响应解析失败（source=%s, parser=%s）: %w", source, parser, err)
+		return meta, fmt.Errorf("IP 健康检测响应解析失败（source=%s, parser=%s）: %w", target.Source, target.Parser, err)
 	}
-	result["_source"] = source
-	result["_targetUrl"] = targetURL
-	result["_parser"] = parser
+	for key, value := range meta {
+		result[key] = value
+	}
 	return result, nil
 }
 
 func parseIPHealthBody(body []byte, parser string) (map[string]interface{}, error) {
-	if strings.EqualFold(strings.TrimSpace(parser), "cloudflare_trace") {
+	if strings.EqualFold(strings.TrimSpace(parser), ipHealthTraceParser) {
 		result := map[string]interface{}{}
 		for _, line := range strings.Split(string(body), "\n") {
 			key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
@@ -133,14 +218,24 @@ func parseIPHealthBody(body []byte, parser string) (map[string]interface{}, erro
 				result[strings.TrimSpace(key)] = strings.TrimSpace(value)
 			}
 		}
-		if ip := mapString(result, "ip"); ip != "" {
-			result["ip"] = ip
+		if net.ParseIP(mapString(result, "ip")) == nil {
+			return nil, fmt.Errorf("Trace 响应缺少有效出口 IP")
 		}
 		return result, nil
 	}
 	var result map[string]interface{}
 	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, err
+	}
+	if result == nil {
+		return nil, fmt.Errorf("IP 检测接口没有返回 JSON 对象")
+	}
+	if success, exists := result["success"].(bool); exists && !success {
+		message := mapString(result, "message")
+		if message != "" {
+			return nil, fmt.Errorf("IP 检测接口返回失败：%s", bodySnippet([]byte(message), 180))
+		}
+		return nil, fmt.Errorf("IP 检测接口返回失败")
 	}
 	return result, nil
 }

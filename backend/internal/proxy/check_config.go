@@ -57,6 +57,8 @@ func NormalizeCheckSettings(settings config.ProxyCheckConfig) config.ProxyCheckC
 	settings.Targets = NormalizeCheckTargets(settings.Targets)
 	if len(settings.Targets) == 0 {
 		settings.Targets = config.DefaultConfig().ProxyCheck.Targets
+		settings.SpeedTargetID = ""
+		settings.IPHealthTargetID = ""
 	}
 	if settings.SpeedTargetID == "" {
 		settings.SpeedTargetID = FirstCheckTargetID(settings.Targets, "speed", "")
@@ -98,6 +100,7 @@ func BuildIPHealthConfig(settings config.ProxyCheckConfig) *IPHealthConfig {
 	if strings.TrimSpace(target.ID) != "" {
 		cfg.Source = strings.TrimSpace(target.ID)
 	}
+	cfg.Name = strings.TrimSpace(target.Name)
 	if strings.TrimSpace(target.Parser) != "" {
 		cfg.Parser = strings.TrimSpace(target.Parser)
 	}
