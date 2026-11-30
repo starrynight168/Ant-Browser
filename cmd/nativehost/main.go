@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-var appVersion = "1.9.8"
+var appVersion = "1.9.9"
 
 func main() {
 	appRoot := resolveAppRoot()

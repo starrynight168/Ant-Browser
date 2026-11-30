@@ -70,7 +70,6 @@ automation:
 backup:
   channels:
     openlist:
-      remote_path: ant-chrome/backups
       upload_rate_limit_mbps: 0
   schedule:
     enabled: false
