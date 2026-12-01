@@ -125,3 +125,26 @@ func TestBackupDeleteRemoteTargetsPackageAndMetadata(t *testing.T) {
 		t.Fatalf("requests = %v, want %v", requests, expected)
 	}
 }
+
+func TestBackupDeleteRemoteRechecksMetadata(t *testing.T) {
+	var requests []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.Method+" "+r.URL.Path)
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"format":"ant-chrome-backup-metadata","version":1,"backupFile":"selected.zip"}`))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	app := NewApp(t.TempDir())
+	app.config = config.DefaultConfig()
+	app.config.Backup.Channels.OpenList = config.OpenListChannelConfig{BaseURL: server.URL + "/dav/", RemotePath: "backups", Token: "test-token"}
+	if _, err := app.BackupDelete("openlist", "selected.zip", false, false); err != nil {
+		t.Fatal(err)
+	}
+	expected := []string{"GET /dav/backups/selected.json", "DELETE /dav/backups/selected.zip", "DELETE /dav/backups/selected.json"}
+	if !reflect.DeepEqual(requests, expected) {
+		t.Fatalf("requests = %v, want %v", requests, expected)
+	}
+}

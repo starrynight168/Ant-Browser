@@ -72,13 +72,27 @@ func (a *App) BackupDelete(channel, fileName string, metadataOrphan, hasMetadata
 	}
 	ctx, cancel := a.backupRemoteContext(time.Minute)
 	defer cancel()
+	metadataVerified := hasMetadata
+	if !metadataVerified {
+		temp, tempErr := os.MkdirTemp("", "ant-backup-delete-")
+		if tempErr == nil {
+			defer os.RemoveAll(temp)
+			path := filepath.Join(temp, "metadata.json")
+			if client.DownloadMetadata(ctx, metadataName, path) == nil {
+				_, tempErr = readBackupMetadataForFile(path, name)
+				metadataVerified = tempErr == nil
+			}
+		}
+	}
 	if err := deleter.DeleteBackupFile(ctx, name); err != nil {
 		return nil, err
 	}
-	if hasMetadata {
+	if metadataVerified {
 		if err := deleter.DeleteBackupFile(ctx, metadataName); err != nil {
 			message += fmt.Sprintf("，元数据删除失败：%v", err)
 		}
+	} else {
+		message += "，未能确认远程元数据，请检查是否有残留文件"
 	}
 	return map[string]interface{}{"message": message}, nil
 }

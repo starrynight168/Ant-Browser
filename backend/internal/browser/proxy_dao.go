@@ -109,6 +109,9 @@ type proxySQLQuerier interface {
 }
 
 type proxySpeedResultSnapshot struct {
+	config      string
+	kernel      string
+	dns         string
 	latencyMs   int64
 	ok          bool
 	testedAt    string
@@ -121,7 +124,7 @@ type proxySpeedResultSnapshot struct {
 // readProxySpeedResultSnapshot 读取现有代理行的测速与 IP 健康结果，用于整表替换后回填，
 // 保证保存代理列表不会丢失已有测速结果。
 func readProxySpeedResultSnapshot(q proxySQLQuerier) (map[string]proxySpeedResultSnapshot, error) {
-	rows, err := q.Query(`SELECT proxy_id, COALESCE(last_latency_ms, -1), COALESCE(last_test_ok, 0), COALESCE(last_tested_at, ''),
+	rows, err := q.Query(`SELECT proxy_id, COALESCE(proxy_config, ''), COALESCE(preferred_kernel, ''), COALESCE(dns_servers, ''), COALESCE(last_latency_ms, -1), COALESCE(last_test_ok, 0), COALESCE(last_tested_at, ''),
 		COALESCE(last_test_engine, ''), COALESCE(last_test_connector_type, ''), COALESCE(last_test_fingerprint, ''),
 		COALESCE(last_ip_health_json, '') FROM browser_proxies`)
 	if err != nil {
@@ -133,7 +136,7 @@ func readProxySpeedResultSnapshot(q proxySQLQuerier) (map[string]proxySpeedResul
 		var proxyID string
 		var snapshot proxySpeedResultSnapshot
 		var okInt int
-		if err := rows.Scan(&proxyID, &snapshot.latencyMs, &okInt, &snapshot.testedAt, &snapshot.engine, &snapshot.connector, &snapshot.fingerprint, &snapshot.ipHealth); err != nil {
+		if err := rows.Scan(&proxyID, &snapshot.config, &snapshot.kernel, &snapshot.dns, &snapshot.latencyMs, &okInt, &snapshot.testedAt, &snapshot.engine, &snapshot.connector, &snapshot.fingerprint, &snapshot.ipHealth); err != nil {
 			return nil, err
 		}
 		snapshot.ok = okInt == 1
@@ -177,6 +180,13 @@ func upsertProxy(exec proxySQLExecutor, proxy Proxy) error {
 		)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(proxy_id) DO UPDATE SET
+		  last_ip_health_json = CASE WHEN proxy_config IS NOT excluded.proxy_config OR preferred_kernel IS NOT excluded.preferred_kernel OR dns_servers IS NOT excluded.dns_servers THEN '' ELSE last_ip_health_json END,
+		  last_latency_ms = CASE WHEN proxy_config IS NOT excluded.proxy_config OR preferred_kernel IS NOT excluded.preferred_kernel OR dns_servers IS NOT excluded.dns_servers THEN -1 ELSE last_latency_ms END,
+		  last_test_ok = CASE WHEN proxy_config IS NOT excluded.proxy_config OR preferred_kernel IS NOT excluded.preferred_kernel OR dns_servers IS NOT excluded.dns_servers THEN 0 ELSE last_test_ok END,
+		  last_tested_at = CASE WHEN proxy_config IS NOT excluded.proxy_config OR preferred_kernel IS NOT excluded.preferred_kernel OR dns_servers IS NOT excluded.dns_servers THEN '' ELSE last_tested_at END,
+		  last_test_engine = CASE WHEN proxy_config IS NOT excluded.proxy_config OR preferred_kernel IS NOT excluded.preferred_kernel OR dns_servers IS NOT excluded.dns_servers THEN '' ELSE last_test_engine END,
+		  last_test_connector_type = CASE WHEN proxy_config IS NOT excluded.proxy_config OR preferred_kernel IS NOT excluded.preferred_kernel OR dns_servers IS NOT excluded.dns_servers THEN '' ELSE last_test_connector_type END,
+		  last_test_fingerprint = CASE WHEN proxy_config IS NOT excluded.proxy_config OR preferred_kernel IS NOT excluded.preferred_kernel OR dns_servers IS NOT excluded.dns_servers THEN '' ELSE last_test_fingerprint END,
 		  proxy_name   = excluded.proxy_name,
 		  proxy_config = excluded.proxy_config,
 		  preferred_kernel = excluded.preferred_kernel,
@@ -223,7 +233,7 @@ func (d *SQLiteProxyDAO) ReplaceAll(proxies []Proxy) error {
 		if err := upsertProxy(tx, proxy); err != nil {
 			return err
 		}
-		if previous, ok := previousResults[strings.ToLower(strings.TrimSpace(proxy.ProxyId))]; ok {
+		if previous, ok := previousResults[strings.ToLower(strings.TrimSpace(proxy.ProxyId))]; ok && previous.config == proxy.ProxyConfig && previous.kernel == proxy.PreferredKernel && previous.dns == proxy.DnsServers {
 			if err := restoreProxySpeedResult(tx, proxy.ProxyId, previous); err != nil {
 				return err
 			}

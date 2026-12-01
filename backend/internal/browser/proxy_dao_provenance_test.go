@@ -93,7 +93,7 @@ func TestSQLiteProxyDAOReplaceAllKeepsSpeedResults(t *testing.T) {
 	}
 
 	if err := dao.ReplaceAll([]Proxy{
-		{ProxyId: "keep", ProxyName: "Keep Edited", ProxyConfig: "http://keep:8081"},
+		{ProxyId: "keep", ProxyName: "Keep Edited", ProxyConfig: "http://keep:8080"},
 		{ProxyId: "fresh", ProxyName: "Fresh", ProxyConfig: "http://fresh:8080"},
 	}); err != nil {
 		t.Fatalf("ReplaceAll returned error: %v", err)
@@ -114,6 +114,46 @@ func TestSQLiteProxyDAOReplaceAllKeepsSpeedResults(t *testing.T) {
 		}
 		if item.LastIPHealthJSON != `{"ok":true}` {
 			t.Fatalf("ip health result was lost across ReplaceAll: %#v", item)
+		}
+	}
+}
+
+func TestProxyConfigurationChangeClearsHealthAndSpeed(t *testing.T) {
+	db, err := database.NewDB(filepath.Join(t.TempDir(), "changed.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := db.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	dao := NewSQLiteProxyDAO(db.GetConn())
+	p := Proxy{ProxyId: "p", ProxyConfig: "http://old:8080"}
+	if err := dao.Upsert(p); err != nil {
+		t.Fatal(err)
+	}
+	for _, replace := range []bool{false, true} {
+		if err := dao.UpdateSpeedResult("p", true, 20, "2026-12-02T00:00:00Z"); err != nil {
+			t.Fatal(err)
+		}
+		if err := dao.UpdateIPHealthResult("p", `{"ok":true}`); err != nil {
+			t.Fatal(err)
+		}
+		p.ProxyConfig += "x"
+		if replace {
+			err = dao.ReplaceAll([]Proxy{p})
+		} else {
+			err = dao.Upsert(p)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, err := dao.List()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) != 1 || rows[0].LastIPHealthJSON != "" || rows[0].LastTestedAt != "" || rows[0].LastTestOk {
+			t.Fatalf("stale results: %+v", rows)
 		}
 	}
 }

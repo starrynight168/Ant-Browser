@@ -456,6 +456,7 @@ Section "Uninstall"
 
   Delete /REBOOTOK "$INSTDIR\${PRODUCT_EXE}"
   Delete /REBOOTOK "$INSTDIR\${PRODUCT_ICON}"
+  Delete /REBOOTOK "$INSTDIR\LICENSE"
   Delete /REBOOTOK "$INSTDIR\proxies.yaml"
   Delete /REBOOTOK "$INSTDIR\Uninstall.exe"
   RMDir /r /REBOOTOK "$INSTDIR\ui"
@@ -484,9 +485,10 @@ un_remove_all_data:
 
 un_keep_user_data:
   RMDir /REBOOTOK "$INSTDIR"
-  Goto un_done
+  Goto un_finished
 
 un_done:
   IfFileExists "$INSTDIR\." 0 +2
     MessageBox MB_ICONEXCLAMATION|MB_OK "检测到部分文件仍被占用，已标记为重启后自动删除。"
+un_finished:
 SectionEnd
