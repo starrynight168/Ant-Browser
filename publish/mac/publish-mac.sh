@@ -220,6 +220,8 @@ mkdir -p "$APP_MACOS_DIR/bin"
 cp "$XRAY_SRC" "$APP_MACOS_DIR/bin/xray"
 cp "$SINGBOX_SRC" "$APP_MACOS_DIR/bin/sing-box"
 cp "$CONFIG_INIT_SRC" "$APP_MACOS_DIR/config.yaml"
+mkdir -p "$APP_STAGE/Contents/Resources"
+cp "$ROOT_DIR/LICENSE" "$APP_STAGE/Contents/Resources/LICENSE"
 chmod +x "$APP_MACOS_DIR/bin/xray" "$APP_MACOS_DIR/bin/sing-box"
 
 if [[ -f "$CHROME_README_SRC" ]]; then

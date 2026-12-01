@@ -345,6 +345,7 @@ Section "Ant Browser (required)" SecMain
   Call PreserveLegacyBackupLocalConfig
   SetOutPath "$INSTDIR"
   File "${STAGINGDIR}\${PRODUCT_EXE}"
+  File "${STAGINGDIR}\LICENSE"
   File "${STAGINGDIR}\${PRODUCT_ICON}"
   ; 覆盖升级时清理旧版残留在根目录的 Flutter 外壳文件，不影响用户数据
   Delete /REBOOTOK "$INSTDIR\ant-browser-ui.exe"

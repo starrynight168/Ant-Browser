@@ -89,6 +89,7 @@ jobs:
           Copy-Item "tools\install-ant-chrome-diagnostics-watcher.ps1" (Join-Path $stage "data\diagnostics") -Force
           $required = @(
             "ant-chrome.exe",
+            "LICENSE",
             "AntBrowser.ico",
             "ui\ant-browser-ui.exe",
             "ui\flutter_windows.dll",

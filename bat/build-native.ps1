@@ -62,6 +62,7 @@ if (-not $releaseDirectory) { throw "找不到 Flutter Windows $configuration �
 $outputDirectory = Join-Path $repoRoot "build\native\$Mode"
 $uiOutputDirectory = Join-Path $outputDirectory 'ui'
 New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination (Join-Path $outputDirectory 'LICENSE') -Force
 if (Test-Path -LiteralPath $uiOutputDirectory) {
     Remove-Item -LiteralPath $uiOutputDirectory -Recurse -Force
 }
