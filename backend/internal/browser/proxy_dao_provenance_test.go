@@ -133,6 +133,7 @@ func TestProxyConfigurationChangeClearsHealthAndSpeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, replace := range []bool{false, true} {
+		old := p
 		if err := dao.UpdateSpeedResult("p", true, 20, "2026-12-02T00:00:00Z"); err != nil {
 			t.Fatal(err)
 		}
@@ -147,6 +148,10 @@ func TestProxyConfigurationChangeClearsHealthAndSpeed(t *testing.T) {
 		}
 		if err != nil {
 			t.Fatal(err)
+		}
+		updated, err := dao.UpdateIPHealthResultIfUnchanged(old, `{"ip":"old"}`)
+		if err != nil || updated {
+			t.Fatalf("stale update accepted: %v, %v", updated, err)
 		}
 		rows, err := dao.List()
 		if err != nil {

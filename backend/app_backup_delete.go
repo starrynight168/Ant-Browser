@@ -70,20 +70,23 @@ func (a *App) BackupDelete(channel, fileName string, metadataOrphan, hasMetadata
 	if !ok {
 		return nil, fmt.Errorf("当前备份位置无法删除文件")
 	}
-	ctx, cancel := a.backupRemoteContext(time.Minute)
-	defer cancel()
 	metadataVerified := hasMetadata
 	if !metadataVerified {
 		temp, tempErr := os.MkdirTemp("", "ant-backup-delete-")
 		if tempErr == nil {
 			defer os.RemoveAll(temp)
 			path := filepath.Join(temp, "metadata.json")
-			if client.DownloadMetadata(ctx, metadataName, path) == nil {
+			metadataCtx, metadataCancel := a.backupRemoteContext(backupRemoteHistoryMetadataTimeout)
+			downloadErr := client.DownloadMetadata(metadataCtx, metadataName, path)
+			metadataCancel()
+			if downloadErr == nil {
 				_, tempErr = readBackupMetadataForFile(path, name)
 				metadataVerified = tempErr == nil
 			}
 		}
 	}
+	ctx, cancel := a.backupRemoteContext(time.Minute)
+	defer cancel()
 	if err := deleter.DeleteBackupFile(ctx, name); err != nil {
 		return nil, err
 	}

@@ -316,6 +316,15 @@ func (d *SQLiteProxyDAO) UpdateIPHealthResult(proxyId string, healthJSON string)
 	return nil
 }
 
+func (d *SQLiteProxyDAO) UpdateIPHealthResultIfUnchanged(proxy Proxy, healthJSON string) (bool, error) {
+	result, err := d.db.Exec(`UPDATE browser_proxies SET last_ip_health_json=? WHERE proxy_id=? AND COALESCE(proxy_config,'')=? AND COALESCE(preferred_kernel,'')=? AND COALESCE(dns_servers,'')=?`, healthJSON, proxy.ProxyId, proxy.ProxyConfig, proxy.PreferredKernel, proxy.DnsServers)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	return rows > 0, err
+}
+
 func scanProxies(rows *sql.Rows) ([]Proxy, error) {
 	var list []Proxy
 	for rows.Next() {

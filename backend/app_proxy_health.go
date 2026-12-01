@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"ant-chrome/backend/internal/browser"
 	"ant-chrome/backend/internal/config"
 	"ant-chrome/backend/internal/proxy"
 	"encoding/json"
@@ -106,7 +107,10 @@ func (a *App) BrowserProxyCheckIPHealth(proxyId string) ProxyIPHealthResult {
 	connectorType := a.defaultProxyConnectorType()
 	data, err := proxy.FetchIPHealthInfo(proxyId, proxies, a.xrayMgr, a.singboxMgr, a.clashMgr, a.mieruMgr, connectorType, a.proxyIPHealthConfig())
 	result := buildProxyIPHealthResult(proxyId, data, err)
-	a.persistProxyIPHealthResult(result)
+	if !a.persistProxyIPHealthResult(result, proxies) {
+		result.Ok = false
+		result.Error = "代理配置已更改，请重新检测"
+	}
 	a.emitRuntimeEvent("proxy:iphealth:result", result)
 	return result
 }
@@ -144,7 +148,12 @@ func (a *App) BrowserProxyBatchCheckIPHealth(proxyIds []string, concurrency int)
 				}
 				data, err := proxy.FetchIPHealthInfo(jobProxyId, proxies, a.xrayMgr, a.singboxMgr, a.clashMgr, a.mieruMgr, connectorType, a.proxyIPHealthConfig())
 				result := buildProxyIPHealthResult(job.ProxyId, data, err)
-				a.persistProxyIPHealthResult(result)
+				persisted := result
+				persisted.ProxyId = jobProxyId
+				if !a.persistProxyIPHealthResult(persisted, proxies) {
+					result.Ok = false
+					result.Error = "代理配置已更改，请重新检测"
+				}
 				results[job.Idx] = result
 				a.emitRuntimeEvent("proxy:iphealth:result", result)
 			}
@@ -203,15 +212,27 @@ func mapStringDefault(data map[string]interface{}, key string, fallback string) 
 	return value
 }
 
-func (a *App) persistProxyIPHealthResult(result ProxyIPHealthResult) {
+func (a *App) persistProxyIPHealthResult(result ProxyIPHealthResult, proxies []BrowserProxy) bool {
 	if strings.EqualFold(result.ProxyId, temporaryDirectProxyID) || a.browserMgr.ProxyDAO == nil {
-		return
+		return true
 	}
 	payload, err := json.Marshal(result)
 	if err != nil {
-		return
+		return false
 	}
-	_ = a.browserMgr.ProxyDAO.UpdateIPHealthResult(result.ProxyId, string(payload))
+	for _, original := range proxies {
+		if !strings.EqualFold(original.ProxyId, result.ProxyId) {
+			continue
+		}
+		if updater, ok := a.browserMgr.ProxyDAO.(interface {
+			UpdateIPHealthResultIfUnchanged(browser.Proxy, string) (bool, error)
+		}); ok {
+			updated, err := updater.UpdateIPHealthResultIfUnchanged(original, string(payload))
+			return err == nil && updated
+		}
+		return false
+	}
+	return false
 }
 
 func mapString(data map[string]interface{}, key string) string {

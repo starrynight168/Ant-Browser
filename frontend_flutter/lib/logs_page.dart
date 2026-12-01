@@ -38,6 +38,7 @@ class _LogsPageState extends State<LogsPage> {
   bool _loading = true;
   bool _clearing = false;
   bool _refreshing = false;
+  int _logsGeneration = 0;
   bool _autoScroll = false;
   bool _showAdvancedFilters = false;
   Timer? _timer;
@@ -66,10 +67,11 @@ class _LogsPageState extends State<LogsPage> {
   Future<void> _load({bool reportFailure = true}) async {
     if (_refreshing) return;
     _refreshing = true;
+    final generation = _logsGeneration;
     try {
       final value = await AppBridge.call('GetAppLogs');
       final rows = value is List ? value : const [];
-      if (mounted) {
+      if (mounted && generation == _logsGeneration) {
         setState(() {
           _logs = rows
               .whereType<Map>()
@@ -101,7 +103,8 @@ class _LogsPageState extends State<LogsPage> {
     setState(() => _clearing = true);
     try {
       await AppBridge.call('ClearAppLogs');
-      await _load(reportFailure: false);
+      _logsGeneration++;
+      if (mounted) setState(() => _logs = []);
     } catch (error) {
       if (mounted) {
         showPrismNotice(context, '清空失败：$error');
