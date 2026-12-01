@@ -94,11 +94,20 @@ func (a *App) cachedProxyIPHealthResult(proxyId string) (ProxyIPHealthResult, bo
 			continue
 		}
 		var result ProxyIPHealthResult
-		if err := json.Unmarshal([]byte(item.LastIPHealthJSON), &result); err == nil && result.ProxyId != "" {
+		if err := json.Unmarshal([]byte(item.LastIPHealthJSON), &result); err == nil && result.ProxyId != "" && isProxyIPHealthFresh(result.UpdatedAt, time.Now()) {
 			return result, true
 		}
 	}
 	return ProxyIPHealthResult{}, false
+}
+
+func isProxyIPHealthFresh(updatedAt string, now time.Time) bool {
+	updated, err := time.Parse(time.RFC3339, strings.TrimSpace(updatedAt))
+	if err != nil {
+		return false
+	}
+	age := now.Sub(updated)
+	return age >= -time.Minute && age <= 12*time.Hour
 }
 
 func buildProxyLocationResolveResult(proxyId string, health ProxyIPHealthResult, source string, resolvedAt string) ProxyLocationResolveResult {
@@ -144,6 +153,12 @@ func resolveProxyLocationOption(countryCode string, country string, city string)
 
 func resolveProxyLocationCountryCode(health ProxyIPHealthResult) string {
 	if health.RawData != nil {
+		if strings.EqualFold(mapString(health.RawData, "_parser"), "cloudflare_trace") {
+			code := normalizeCountryCode(mapString(health.RawData, "loc"))
+			if code != "XX" && code != "T1" && code != "" {
+				return code
+			}
+		}
 		for _, key := range []string{"countryCode", "country_code", "countryISO", "country_iso_code", "cc"} {
 			if code := normalizeCountryCode(mapString(health.RawData, key)); code != "" {
 				return code

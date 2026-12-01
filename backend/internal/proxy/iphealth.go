@@ -195,6 +195,9 @@ func fetchIPHealthTarget(ctx context.Context, client *http.Client, target IPHeal
 	}
 
 	result, err := parseIPHealthBody(body, target.Parser)
+	if err == nil && net.ParseIP(mapString(result, "ip")) == nil {
+		err = fmt.Errorf("响应缺少有效出口 IP")
+	}
 	if err != nil {
 		snippet := bodySnippet(body, 180)
 		meta["error"] = err.Error()

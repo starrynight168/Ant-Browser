@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"ant-chrome/backend/internal/config"
 	"context"
 	"fmt"
 	"io"
@@ -9,6 +10,31 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestIPHealthRejectsInvalidIP(t *testing.T) {
+	for _, body := range []string{`{}`, `{"ip":"invalid"}`} {
+		client := &http.Client{Transport: ipHealthTestTransport(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
+		})}
+		_, err := fetchIPHealthTarget(context.Background(), client, IPHealthConfig{URL: DefaultIPHealthURL, Source: "ip_health", Parser: "json"})
+		if err == nil || !strings.Contains(err.Error(), "有效出口 IP") {
+			t.Fatalf("body %s: got error %v", body, err)
+		}
+	}
+}
+
+func TestFindCheckTargetMatchesType(t *testing.T) {
+	targets := []config.ProxyCheckTarget{
+		{ID: "speed", Type: "speed", URL: "https://speed.example"},
+		{ID: "health", Type: "ip_health", URL: "https://health.example"},
+	}
+	if got := FindCheckTarget(targets, "speed", "ip_health"); got.ID != "health" {
+		t.Fatalf("wrong target for health: %+v", got)
+	}
+	if got := FindCheckTarget(targets, "health", "speed"); got.ID != "speed" {
+		t.Fatalf("wrong target for speed: %+v", got)
+	}
+}
 
 type ipHealthTestTransport func(*http.Request) (*http.Response, error)
 
@@ -94,8 +120,11 @@ func TestIPHealthChallengeFallback(t *testing.T) {
 				if tc.wantSource == ipHealthTraceParser && result["loc"] != "KR" {
 					t.Fatalf("Cloudflare country is missing: %v", result)
 				}
-				if _, hasRisk := result["fraudScore"]; hasRisk {
+				if _, hasRisk := result["fraudScore"]; hasRisk && tc.wantSource != "ip_health" {
 					t.Fatalf("fallback unexpectedly reported a risk score: %v", result)
+				}
+				if tc.wantSource == "ip_health" && (result["ip"] != "198.51.100.10" || result["fraudScore"] != float64(12)) {
+					t.Fatalf("unexpected primary data: %v", result)
 				}
 			} else if result["ip"] != "198.51.100.10" || result["fraudScore"] != float64(12) {
 				t.Fatalf("unexpected primary data: %v", result)

@@ -114,7 +114,8 @@ func FindCheckTarget(targets []config.ProxyCheckTarget, id string, targetType st
 	normalizedID := strings.TrimSpace(id)
 	normalizedType := strings.TrimSpace(targetType)
 	for _, target := range targets {
-		if normalizedID != "" && strings.EqualFold(strings.TrimSpace(target.ID), normalizedID) {
+		if normalizedID != "" && strings.EqualFold(strings.TrimSpace(target.ID), normalizedID) &&
+			(normalizedType == "" || strings.EqualFold(strings.TrimSpace(target.Type), normalizedType)) {
 			return target
 		}
 	}
