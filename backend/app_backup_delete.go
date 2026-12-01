@@ -70,8 +70,8 @@ func (a *App) BackupDelete(channel, fileName string, metadataOrphan, hasMetadata
 	if !ok {
 		return nil, fmt.Errorf("当前备份位置无法删除文件")
 	}
-	metadataVerified := hasMetadata
-	if !metadataVerified {
+	metadataVerified := false
+	{
 		temp, tempErr := os.MkdirTemp("", "ant-backup-delete-")
 		if tempErr == nil {
 			defer os.RemoveAll(temp)

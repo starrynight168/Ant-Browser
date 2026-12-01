@@ -105,12 +105,10 @@ func (a *App) BrowserProxyCheckIPHealth(proxyId string) ProxyIPHealthResult {
 		proxyId = memberID
 	}
 	connectorType := a.defaultProxyConnectorType()
+	revision, revisionErr := a.proxyIPHealthRevision(proxyId, proxies)
 	data, err := proxy.FetchIPHealthInfo(proxyId, proxies, a.xrayMgr, a.singboxMgr, a.clashMgr, a.mieruMgr, connectorType, a.proxyIPHealthConfig())
 	result := buildProxyIPHealthResult(proxyId, data, err)
-	if !a.persistProxyIPHealthResult(result, proxies) {
-		result.Ok = false
-		result.Error = "代理配置已更改，请重新检测"
-	}
+	a.applyIPHealthPersistence(&result, proxies, revision, revisionErr)
 	a.emitRuntimeEvent("proxy:iphealth:result", result)
 	return result
 }
@@ -146,14 +144,13 @@ func (a *App) BrowserProxyBatchCheckIPHealth(proxyIds []string, concurrency int)
 				if memberID, _, picked := a.resolveVirtualGroupProxyTarget(jobProxyId, proxies); picked {
 					jobProxyId = memberID
 				}
+				revision, revisionErr := a.proxyIPHealthRevision(jobProxyId, proxies)
 				data, err := proxy.FetchIPHealthInfo(jobProxyId, proxies, a.xrayMgr, a.singboxMgr, a.clashMgr, a.mieruMgr, connectorType, a.proxyIPHealthConfig())
 				result := buildProxyIPHealthResult(job.ProxyId, data, err)
 				persisted := result
 				persisted.ProxyId = jobProxyId
-				if !a.persistProxyIPHealthResult(persisted, proxies) {
-					result.Ok = false
-					result.Error = "代理配置已更改，请重新检测"
-				}
+				a.applyIPHealthPersistence(&persisted, proxies, revision, revisionErr)
+				result.Ok, result.Error = persisted.Ok, persisted.Error
 				results[job.Idx] = result
 				a.emitRuntimeEvent("proxy:iphealth:result", result)
 			}
@@ -212,27 +209,66 @@ func mapStringDefault(data map[string]interface{}, key string, fallback string) 
 	return value
 }
 
-func (a *App) persistProxyIPHealthResult(result ProxyIPHealthResult, proxies []BrowserProxy) bool {
+type ipHealthRevisionDAO interface {
+	IPHealthRevision(browser.Proxy) (string, error)
+	UpdateIPHealthResultIfUnchanged(browser.Proxy, string, string) (bool, error)
+}
+
+func (a *App) proxyIPHealthRevision(id string, proxies []BrowserProxy) (string, error) {
+	if strings.EqualFold(id, temporaryDirectProxyID) || a.browserMgr.ProxyDAO == nil {
+		return "", nil
+	}
+	updater, ok := a.browserMgr.ProxyDAO.(ipHealthRevisionDAO)
+	if !ok {
+		return "", fmt.Errorf("存储不支持检测结果版本校验")
+	}
+	for _, original := range proxies {
+		if strings.EqualFold(original.ProxyId, id) {
+			return updater.IPHealthRevision(original)
+		}
+	}
+	return "", fmt.Errorf("代理不存在或已更改")
+}
+
+func (a *App) applyIPHealthPersistence(result *ProxyIPHealthResult, proxies []BrowserProxy, revision string, revisionErr error) {
+	if err := a.persistProxyIPHealthResult(*result, proxies, revision, revisionErr); err != nil {
+		if result.Error != "" {
+			result.Error += "；" + err.Error()
+		} else {
+			result.Error = err.Error()
+		}
+		result.Ok = false
+	}
+}
+
+func (a *App) persistProxyIPHealthResult(result ProxyIPHealthResult, proxies []BrowserProxy, revision string, revisionErr error) error {
 	if strings.EqualFold(result.ProxyId, temporaryDirectProxyID) || a.browserMgr.ProxyDAO == nil {
-		return true
+		return nil
+	}
+	if revisionErr != nil {
+		return fmt.Errorf("无法保存 IP 检测结果：%w", revisionErr)
 	}
 	payload, err := json.Marshal(result)
 	if err != nil {
-		return false
+		return fmt.Errorf("无法编码 IP 检测结果：%w", err)
 	}
 	for _, original := range proxies {
 		if !strings.EqualFold(original.ProxyId, result.ProxyId) {
 			continue
 		}
-		if updater, ok := a.browserMgr.ProxyDAO.(interface {
-			UpdateIPHealthResultIfUnchanged(browser.Proxy, string) (bool, error)
-		}); ok {
-			updated, err := updater.UpdateIPHealthResultIfUnchanged(original, string(payload))
-			return err == nil && updated
+		if updater, ok := a.browserMgr.ProxyDAO.(ipHealthRevisionDAO); ok {
+			updated, err := updater.UpdateIPHealthResultIfUnchanged(original, revision, string(payload))
+			if err != nil {
+				return fmt.Errorf("无法保存 IP 检测结果：%w", err)
+			}
+			if !updated {
+				return fmt.Errorf("代理配置已更改，请重新检测")
+			}
+			return nil
 		}
-		return false
+		return fmt.Errorf("存储不支持检测结果版本校验")
 	}
-	return false
+	return fmt.Errorf("代理不存在或已更改")
 }
 
 func mapString(data map[string]interface{}, key string) string {

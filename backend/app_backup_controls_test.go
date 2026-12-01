@@ -106,6 +106,10 @@ func TestBackupDeleteRemoteTargetsPackageAndMetadata(t *testing.T) {
 		mu.Lock()
 		requests = append(requests, r.Method+" "+r.URL.Path)
 		mu.Unlock()
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"format":"ant-chrome-backup-metadata","version":1,"backupFile":"selected.zip"}`))
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer server.Close()
@@ -118,7 +122,7 @@ func TestBackupDeleteRemoteTargetsPackageAndMetadata(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	expected := []string{"DELETE /dav/backups/selected.zip", "DELETE /dav/backups/selected.json", "DELETE /test-bucket/backups/selected.zip", "DELETE /test-bucket/backups/selected.json"}
+	expected := []string{"GET /dav/backups/selected.json", "DELETE /dav/backups/selected.zip", "DELETE /dav/backups/selected.json", "GET /test-bucket/backups/selected.json", "DELETE /test-bucket/backups/selected.zip", "DELETE /test-bucket/backups/selected.json"}
 	mu.Lock()
 	defer mu.Unlock()
 	if !reflect.DeepEqual(requests, expected) {
@@ -146,5 +150,31 @@ func TestBackupDeleteRemoteRechecksMetadata(t *testing.T) {
 	expected := []string{"GET /dav/backups/selected.json", "DELETE /dav/backups/selected.zip", "DELETE /dav/backups/selected.json"}
 	if !reflect.DeepEqual(requests, expected) {
 		t.Fatalf("requests = %v, want %v", requests, expected)
+	}
+}
+
+func TestBackupDeleteKeepsReplacedMetadata(t *testing.T) {
+	var requests []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.Method+" "+r.URL.Path)
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"unrelated":true}`))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	app := NewApp(t.TempDir())
+	app.config = config.DefaultConfig()
+	app.config.Backup.Channels.OpenList = config.OpenListChannelConfig{BaseURL: server.URL + "/dav/", RemotePath: "backups", Token: "test-token"}
+	result, err := app.BackupDelete("openlist", "selected.zip", false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(requests, []string{"GET /dav/backups/selected.json", "DELETE /dav/backups/selected.zip"}) {
+		t.Fatalf("unexpected requests: %v", requests)
+	}
+	if !strings.Contains(result["message"].(string), "未能确认") {
+		t.Fatalf("missing warning: %v", result)
 	}
 }

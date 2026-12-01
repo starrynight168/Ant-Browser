@@ -405,6 +405,16 @@ var migrations = []migration{
 			`ALTER TABLE browser_profiles ADD COLUMN proxy_bind_error TEXT NOT NULL DEFAULT ''`,
 		},
 	},
+	{
+		version: 35,
+		desc:    "标记代理配置修订",
+		stmts: []string{
+			`ALTER TABLE browser_proxies ADD COLUMN config_revision TEXT NOT NULL DEFAULT ''`,
+			`UPDATE browser_proxies SET config_revision = lower(hex(randomblob(16)))`,
+			`CREATE TRIGGER browser_proxies_revision_insert AFTER INSERT ON browser_proxies BEGIN UPDATE browser_proxies SET config_revision = lower(hex(randomblob(16))) WHERE proxy_id = NEW.proxy_id; END`,
+			`CREATE TRIGGER browser_proxies_revision_update AFTER UPDATE OF proxy_config, preferred_kernel, dns_servers ON browser_proxies WHEN OLD.proxy_config IS NOT NEW.proxy_config OR OLD.preferred_kernel IS NOT NEW.preferred_kernel OR OLD.dns_servers IS NOT NEW.dns_servers BEGIN UPDATE browser_proxies SET config_revision = lower(hex(randomblob(16))) WHERE proxy_id = NEW.proxy_id; END`,
+		},
+	},
 	// ── 新版本在此追加，格式：
 	// {
 	//     version: 4,

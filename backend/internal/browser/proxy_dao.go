@@ -316,8 +316,14 @@ func (d *SQLiteProxyDAO) UpdateIPHealthResult(proxyId string, healthJSON string)
 	return nil
 }
 
-func (d *SQLiteProxyDAO) UpdateIPHealthResultIfUnchanged(proxy Proxy, healthJSON string) (bool, error) {
-	result, err := d.db.Exec(`UPDATE browser_proxies SET last_ip_health_json=? WHERE proxy_id=? AND COALESCE(proxy_config,'')=? AND COALESCE(preferred_kernel,'')=? AND COALESCE(dns_servers,'')=?`, healthJSON, proxy.ProxyId, proxy.ProxyConfig, proxy.PreferredKernel, proxy.DnsServers)
+func (d *SQLiteProxyDAO) IPHealthRevision(proxy Proxy) (string, error) {
+	var revision string
+	err := d.db.QueryRow(`SELECT config_revision FROM browser_proxies WHERE proxy_id=? AND COALESCE(proxy_config,'')=? AND COALESCE(preferred_kernel,'')=? AND COALESCE(dns_servers,'')=?`, proxy.ProxyId, proxy.ProxyConfig, proxy.PreferredKernel, proxy.DnsServers).Scan(&revision)
+	return revision, err
+}
+
+func (d *SQLiteProxyDAO) UpdateIPHealthResultIfUnchanged(proxy Proxy, revision, healthJSON string) (bool, error) {
+	result, err := d.db.Exec(`UPDATE browser_proxies SET last_ip_health_json=? WHERE proxy_id=? AND config_revision=? AND COALESCE(proxy_config,'')=? AND COALESCE(preferred_kernel,'')=? AND COALESCE(dns_servers,'')=?`, healthJSON, proxy.ProxyId, revision, proxy.ProxyConfig, proxy.PreferredKernel, proxy.DnsServers)
 	if err != nil {
 		return false, err
 	}

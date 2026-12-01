@@ -134,6 +134,10 @@ func TestProxyConfigurationChangeClearsHealthAndSpeed(t *testing.T) {
 	}
 	for _, replace := range []bool{false, true} {
 		old := p
+		revision, err := dao.IPHealthRevision(old)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if err := dao.UpdateSpeedResult("p", true, 20, "2026-12-02T00:00:00Z"); err != nil {
 			t.Fatal(err)
 		}
@@ -149,7 +153,7 @@ func TestProxyConfigurationChangeClearsHealthAndSpeed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		updated, err := dao.UpdateIPHealthResultIfUnchanged(old, `{"ip":"old"}`)
+		updated, err := dao.UpdateIPHealthResultIfUnchanged(old, revision, `{"ip":"old"}`)
 		if err != nil || updated {
 			t.Fatalf("stale update accepted: %v, %v", updated, err)
 		}
@@ -160,5 +164,37 @@ func TestProxyConfigurationChangeClearsHealthAndSpeed(t *testing.T) {
 		if len(rows) != 1 || rows[0].LastIPHealthJSON != "" || rows[0].LastTestedAt != "" || rows[0].LastTestOk {
 			t.Fatalf("stale results: %+v", rows)
 		}
+	}
+}
+
+func TestIPHealthRevisionRejectsRevertedConfiguration(t *testing.T) {
+	db, err := database.NewDB(filepath.Join(t.TempDir(), "revision.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := db.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	dao := NewSQLiteProxyDAO(db.GetConn())
+	p := Proxy{ProxyId: "p", ProxyConfig: "http://a:80"}
+	if err := dao.Upsert(p); err != nil {
+		t.Fatal(err)
+	}
+	revision, err := dao.IPHealthRevision(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := p
+	changed.ProxyConfig = "http://b:80"
+	if err := dao.Upsert(changed); err != nil {
+		t.Fatal(err)
+	}
+	if err := dao.Upsert(p); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := dao.UpdateIPHealthResultIfUnchanged(p, revision, `{"ip":"old"}`)
+	if err != nil || updated {
+		t.Fatalf("stale result accepted: %v, %v", updated, err)
 	}
 }
