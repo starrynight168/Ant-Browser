@@ -426,14 +426,21 @@ func (a *App) backupUploadRemoteArtifactsWithContext(parent context.Context, tar
 	metadataName := filepath.Base(backupMetadataPath(fileName))
 	if _, err := os.Stat(metadataPath); err != nil {
 		if os.IsNotExist(err) {
-			a.backupEmitExportProgress(`warning`, 99, fmt.Sprintf(`%s backup metadata is missing; skipped metadata upload`, target.label))
+			warning := `备份元数据缺失，未上传元数据`
+			a.backupEmitExportProgress(`warning`, 99, target.label+": "+warning)
+			outcome.Warning = strings.Trim(strings.Join([]string{outcome.Warning, warning}, "; "), "; ")
 			return outcome, nil
 		}
-		return channels.UploadOutcome{}, fmt.Errorf(`read %s backup metadata failed: %w`, target.label, err)
+		warning := fmt.Sprintf("无法读取备份元数据，ZIP 已保留：%v", err)
+		a.backupEmitExportProgress(`warning`, 99, target.label+": "+warning)
+		outcome.Warning = strings.Trim(strings.Join([]string{outcome.Warning, warning}, "; "), "; ")
+		return outcome, nil
 	}
 	metadataUploadPath, cleanupMetadata, metadataPrepareErr := backupPrepareRemoteMetadata(metadataPath, filepath.Base(localPath), fileName)
 	if metadataPrepareErr != nil {
-		a.backupEmitExportProgress(`warning`, 99, fmt.Sprintf(`%s backup metadata is unavailable; skipped metadata upload: %v`, target.label, metadataPrepareErr))
+		warning := fmt.Sprintf("备份元数据不可用，未上传：%v", metadataPrepareErr)
+		a.backupEmitExportProgress(`warning`, 99, target.label+": "+warning)
+		outcome.Warning = strings.Trim(strings.Join([]string{outcome.Warning, warning}, "; "), "; ")
 		return outcome, nil
 	}
 	defer cleanupMetadata()
@@ -442,7 +449,9 @@ func (a *App) backupUploadRemoteArtifactsWithContext(parent context.Context, tar
 	_, metadataErr := backupUploadMetadataWithProgress(metadataContext, target.client, metadataUploadPath, metadataName, nil)
 	metadataCancel()
 	if metadataErr != nil {
-		a.backupEmitExportProgress(`warning`, 99, fmt.Sprintf(`%s backup metadata upload failed; ZIP kept: %v`, target.label, metadataErr))
+		warning := fmt.Sprintf("备份元数据上传失败，ZIP 已保留：%v", metadataErr)
+		a.backupEmitExportProgress(`warning`, 99, target.label+": "+warning)
+		outcome.Warning = strings.Trim(strings.Join([]string{outcome.Warning, warning}, "; "), "; ")
 		return outcome, nil
 	}
 	return outcome, nil

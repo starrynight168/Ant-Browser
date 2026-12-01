@@ -346,8 +346,7 @@ func (a *App) writeProfilePackageWithContext(ctx context.Context, zipPath string
 		return 0, 0, fmt.Errorf("创建导出目录失败: %w", err)
 	}
 	tmpPath := zipPath + ".tmp"
-	_ = os.Remove(tmpPath)
-	out, err := os.Create(tmpPath)
+	out, err := os.OpenFile(tmpPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return 0, 0, fmt.Errorf("创建导出文件失败: %w", err)
 	}

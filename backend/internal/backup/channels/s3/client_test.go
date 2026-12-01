@@ -171,7 +171,7 @@ func TestClientUploadListDownloadWithPrefixAndPagination(t *testing.T) {
 	}
 }
 
-func TestClientTreatsTimedOutPutAsCompletedWhenRemoteFileExists(t *testing.T) {
+func TestClientLeavesTimedOutPutUnconfirmed(t *testing.T) {
 	store := newMemoryS3()
 	store.hangPutResponse = true
 	server := httptest.NewServer(store.handler())
@@ -200,15 +200,35 @@ func TestClientTreatsTimedOutPutAsCompletedWhenRemoteFileExists(t *testing.T) {
 	}
 
 	startedAt := time.Now()
-	remoteFile, err := client.Upload(context.Background(), localPath, `ant-chrome-timeout-completed.zip`)
-	if err != nil {
-		t.Fatalf(`upload failed: %v`, err)
-	}
-	if remoteFile.Size != int64(len(content)) {
-		t.Fatalf(`remote file size = %d, want %d`, remoteFile.Size, len(content))
+	_, err = client.Upload(context.Background(), localPath, `ant-chrome-timeout-completed.zip`)
+	if err == nil || !strings.Contains(err.Error(), `remote file was left in place`) {
+		t.Fatalf(`expected unconfirmed upload: %v`, err)
 	}
 	if elapsed := time.Since(startedAt); elapsed > time.Second {
 		t.Fatalf(`upload took %s, expected timeout recovery`, elapsed)
+	}
+}
+
+func TestClientUploadKeepsExistingRemoteFile(t *testing.T) {
+	store := newMemoryS3()
+	store.objects["existing.zip"] = []byte("original")
+	server := httptest.NewServer(store.handler())
+	defer server.Close()
+	client, err := NewClient(Config{Endpoint: server.URL, Region: "us-east-1", Bucket: "backup-bucket", AccessKeyID: "access-key", SecretAccessKey: "secret-key", ForcePathStyle: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := filepath.Join(t.TempDir(), "file.zip")
+	if err := os.WriteFile(local, []byte("replacement"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Upload(context.Background(), local, "existing.zip"); err == nil {
+		t.Fatal("existing file overwritten")
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if string(store.objects["existing.zip"]) != "original" {
+		t.Fatal("remote file changed")
 	}
 }
 
@@ -282,6 +302,14 @@ func (store *memoryS3) handler() http.Handler {
 			}
 			store.writeObject(response, key)
 		case http.MethodPut:
+			store.mu.Lock()
+			_, exists := store.objects[key]
+			if exists && request.Header.Get("If-None-Match") == "*" {
+				store.mu.Unlock()
+				response.WriteHeader(http.StatusPreconditionFailed)
+				return
+			}
+			store.mu.Unlock()
 			payload, err := io.ReadAll(request.Body)
 			if err != nil {
 				response.WriteHeader(http.StatusBadRequest)

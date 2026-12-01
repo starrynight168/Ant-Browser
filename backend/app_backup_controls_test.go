@@ -178,3 +178,35 @@ func TestBackupDeleteKeepsReplacedMetadata(t *testing.T) {
 		t.Fatalf("missing warning: %v", result)
 	}
 }
+
+func TestBackupMetadataDoesNotOverwriteUnrelatedFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "report.json")
+	original := []byte(`{"important":"data"}`)
+	if err := os.WriteFile(path, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	err := writeBackupMetadataFile(path, []byte(`{"format":"ant-chrome-backup-metadata","version":1,"backupFile":"report.zip"}`))
+	if err == nil {
+		t.Fatal("unrelated file was accepted")
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != string(original) {
+		t.Fatalf("file changed: %q, %v", got, err)
+	}
+}
+
+func TestBackupPackingPreservesExistingTemporaryFile(t *testing.T) {
+	zipPath := filepath.Join(t.TempDir(), "backup.zip")
+	tmp := zipPath + ".tmp"
+	if err := os.WriteFile(tmp, []byte("existing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, err := backupWritePackageZipWithContext(context.Background(), zipPath, backup.Scope{}, backup.Manifest{}, nil)
+	if err == nil {
+		t.Fatal("existing temporary file accepted")
+	}
+	data, err := os.ReadFile(tmp)
+	if err != nil || string(data) != "existing" {
+		t.Fatalf("temporary file changed: %q, %v", data, err)
+	}
+}

@@ -469,7 +469,7 @@ func TestClientLeavesCommittedFileOnRemoteSizeMismatch(t *testing.T) {
 	}
 }
 
-func TestClientTreatsTimedOutPutAsCompletedWhenRemoteFileExists(t *testing.T) {
+func TestClientLeavesTimedOutPutUnconfirmed(t *testing.T) {
 	store := newMemoryWebDAV()
 	store.dirs[`backups`] = true
 	store.hangPutResponse = true
@@ -496,15 +496,39 @@ func TestClientTreatsTimedOutPutAsCompletedWhenRemoteFileExists(t *testing.T) {
 	}
 
 	startedAt := time.Now()
-	remoteFile, err := client.Upload(context.Background(), localPath, `ant-chrome-timeout-completed.zip`)
-	if err != nil {
-		t.Fatalf(`upload failed: %v`, err)
+	_, err = client.Upload(context.Background(), localPath, `ant-chrome-timeout-completed.zip`)
+	if err == nil || !strings.Contains(err.Error(), `remote file was left in place`) {
+		t.Fatalf(`expected unconfirmed upload: %v`, err)
 	}
-	if remoteFile.Size != int64(len(content)) {
-		t.Fatalf(`remote file size = %d, want %d`, remoteFile.Size, len(content))
+	if !store.hasFile(`backups/ant-chrome-timeout-completed.zip`) {
+		t.Fatal(`remote file was deleted after timeout`)
 	}
 	if elapsed := time.Since(startedAt); elapsed > time.Second {
 		t.Fatalf(`upload took %s, expected timeout recovery`, elapsed)
+	}
+}
+
+func TestClientUploadKeepsExistingRemoteFile(t *testing.T) {
+	store := newMemoryWebDAV()
+	store.dirs[`backups`] = true
+	store.files[`backups/existing.zip`] = []byte("original")
+	server := store.server()
+	defer server.Close()
+	client, err := NewClient(Config{BaseURL: server.URL + `/dav`, RemotePath: `backups`, Token: `secret`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := t.TempDir() + "/file.zip"
+	if err := os.WriteFile(local, []byte("replacement"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Upload(context.Background(), local, "existing.zip"); err == nil {
+		t.Fatal("existing file overwritten")
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if string(store.files[`backups/existing.zip`]) != "original" {
+		t.Fatal("remote file changed")
 	}
 }
 

@@ -36,6 +36,9 @@ String _formatBackupResultSummary(Map<String, dynamic> result) {
     parts.add(baseMessage);
   }
 
+  final remoteWarning = (result['remoteWarning'] ?? '').toString().trim();
+  if (remoteWarning.isNotEmpty) parts.add('提示：$remoteWarning');
+
   final created = (result['createdCount'] as num?)?.toInt() ?? 0;
   final overwritten = (result['overwrittenCount'] as num?)?.toInt() ?? 0;
   final renamed = (result['renamedCount'] as num?)?.toInt() ?? 0;

@@ -109,6 +109,7 @@ type proxySQLQuerier interface {
 }
 
 type proxySpeedResultSnapshot struct {
+	revision    string
 	config      string
 	kernel      string
 	dns         string
@@ -124,7 +125,7 @@ type proxySpeedResultSnapshot struct {
 // readProxySpeedResultSnapshot 读取现有代理行的测速与 IP 健康结果，用于整表替换后回填，
 // 保证保存代理列表不会丢失已有测速结果。
 func readProxySpeedResultSnapshot(q proxySQLQuerier) (map[string]proxySpeedResultSnapshot, error) {
-	rows, err := q.Query(`SELECT proxy_id, COALESCE(proxy_config, ''), COALESCE(preferred_kernel, ''), COALESCE(dns_servers, ''), COALESCE(last_latency_ms, -1), COALESCE(last_test_ok, 0), COALESCE(last_tested_at, ''),
+	rows, err := q.Query(`SELECT proxy_id, COALESCE(config_revision, ''), COALESCE(proxy_config, ''), COALESCE(preferred_kernel, ''), COALESCE(dns_servers, ''), COALESCE(last_latency_ms, -1), COALESCE(last_test_ok, 0), COALESCE(last_tested_at, ''),
 		COALESCE(last_test_engine, ''), COALESCE(last_test_connector_type, ''), COALESCE(last_test_fingerprint, ''),
 		COALESCE(last_ip_health_json, '') FROM browser_proxies`)
 	if err != nil {
@@ -136,7 +137,7 @@ func readProxySpeedResultSnapshot(q proxySQLQuerier) (map[string]proxySpeedResul
 		var proxyID string
 		var snapshot proxySpeedResultSnapshot
 		var okInt int
-		if err := rows.Scan(&proxyID, &snapshot.config, &snapshot.kernel, &snapshot.dns, &snapshot.latencyMs, &okInt, &snapshot.testedAt, &snapshot.engine, &snapshot.connector, &snapshot.fingerprint, &snapshot.ipHealth); err != nil {
+		if err := rows.Scan(&proxyID, &snapshot.revision, &snapshot.config, &snapshot.kernel, &snapshot.dns, &snapshot.latencyMs, &okInt, &snapshot.testedAt, &snapshot.engine, &snapshot.connector, &snapshot.fingerprint, &snapshot.ipHealth); err != nil {
 			return nil, err
 		}
 		snapshot.ok = okInt == 1
@@ -151,9 +152,9 @@ func restoreProxySpeedResult(exec proxySQLExecutor, proxyID string, snapshot pro
 		okInt = 1
 	}
 	_, err := exec.Exec(`UPDATE browser_proxies SET last_latency_ms=?, last_test_ok=?, last_tested_at=?,
-		last_test_engine=?, last_test_connector_type=?, last_test_fingerprint=?, last_ip_health_json=?
+		last_test_engine=?, last_test_connector_type=?, last_test_fingerprint=?, last_ip_health_json=?, config_revision=?
 		WHERE proxy_id=?`,
-		snapshot.latencyMs, okInt, snapshot.testedAt, snapshot.engine, snapshot.connector, snapshot.fingerprint, snapshot.ipHealth, proxyID)
+		snapshot.latencyMs, okInt, snapshot.testedAt, snapshot.engine, snapshot.connector, snapshot.fingerprint, snapshot.ipHealth, snapshot.revision, proxyID)
 	if err != nil {
 		return fmt.Errorf("回填代理测速结果失败: %w", err)
 	}

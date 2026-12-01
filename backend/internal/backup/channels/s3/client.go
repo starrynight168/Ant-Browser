@@ -7,10 +7,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
-	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -319,19 +317,11 @@ func (client *Client) uploadFile(ctx context.Context, localPath, fileName, artif
 	}
 	request.ContentLength = info.Size()
 	request.Header.Set("Content-Type", contentType)
+	request.Header.Set("If-None-Match", "*")
 	client.signRequest(request, time.Now().UTC(), payloadHash)
 	response, err := client.httpClient.Do(request)
 	if err != nil {
-		if isTimeoutError(err) {
-			reportUploadVerification(progress, info.Size())
-			verifyCtx, verifyCancel := client.cleanupContext(ctx)
-			remoteFile, verifyErr := client.statObjectForName(verifyCtx, fileName)
-			verifyCancel()
-			if verifyErr == nil && remoteFile.Size == info.Size() {
-				return remoteFile, nil
-			}
-		}
-		return File{}, fmt.Errorf("upload %s failed: %w", artifactName, err)
+		return File{}, fmt.Errorf("upload %s failed; remote file was left in place: %w", artifactName, err)
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		err := responseError(response, "S3 upload")
@@ -870,17 +860,6 @@ func hashFile(ctx context.Context, file *os.File, totalBytes int64, progress cha
 	}
 	report(true)
 	return hex.EncodeToString(digest.Sum(nil)), nil
-}
-
-func isTimeoutError(err error) bool {
-	if err == nil {
-		return false
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return true
-	}
-	var networkError net.Error
-	return errors.As(err, &networkError) && networkError.Timeout()
 }
 
 func ensureContext(ctx context.Context) context.Context {

@@ -169,6 +169,9 @@ func (a *App) backupResolveLocalPackagePath(defaultName, title string) (string, 
 		return "", true, nil
 	}
 	savePath = backupEnsureZipSuffix(savePath)
+	if err := ensureBackupMetadataReplaceable(backupMetadataPath(savePath), filepath.Base(savePath)); err != nil {
+		return "", false, err
+	}
 	if err := a.backupSetLocalDirectoryLocked(filepath.Dir(savePath)); err != nil {
 		return "", false, fmt.Errorf("保存本地备份目录失败: %w", err)
 	}

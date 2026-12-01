@@ -64,6 +64,10 @@ func (store *memoryWebDAV) handle(w http.ResponseWriter, r *http.Request) {
 		store.mkcolCalls++
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	case http.MethodPut:
+		if _, exists := store.files[resource]; exists && r.Header.Get("If-None-Match") == "*" {
+			w.WriteHeader(http.StatusPreconditionFailed)
+			return
+		}
 		data, err := io.ReadAll(r.Body)
 		if err != nil {
 			w.WriteHeader(http.StatusBadRequest)

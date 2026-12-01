@@ -32,7 +32,7 @@ func backupWritePackageZipWithContext(ctx context.Context, zipPath string, scope
 	emit("preparing", 0, "正在创建备份文件", nil)
 
 	tmpPath := zipPath + ".tmp"
-	f, err := os.Create(tmpPath)
+	f, err := os.OpenFile(tmpPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return 0, 0, 0, fmt.Errorf("创建导出文件失败: %w", err)
 	}

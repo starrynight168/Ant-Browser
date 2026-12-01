@@ -260,7 +260,7 @@ func (c *Client) uploadFile(ctx context.Context, localPath, cleanName, artifactN
 			verifyCtx, verifyCancel := c.cleanupContext(ctx)
 			remoteFile, verifyErr := c.stat(verifyCtx, cleanName)
 			verifyCancel()
-			if verifyErr == nil && remoteFile.Size == info.Size() {
+			if committed && verifyErr == nil && remoteFile.Size == info.Size() {
 				return channels.UploadOutcome{
 					File:    remoteFile,
 					Warning: uploadWarning(err, committed),
@@ -273,10 +273,7 @@ func (c *Client) uploadFile(ctx context.Context, localPath, cleanName, artifactN
 				return channels.UploadOutcome{}, fmt.Errorf(`upload %s failed after OpenList reported the file was written: %w (remote size mismatch: local=%d remote=%d; remote file was left in place)`, artifactName, err, info.Size(), remoteFile.Size)
 			}
 		}
-		cleanupCtx, cleanupCancel := c.cleanupContext(ctx)
-		_ = c.delete(cleanupCtx, cleanName)
-		cleanupCancel()
-		return channels.UploadOutcome{}, fmt.Errorf(`upload %s failed: %w`, artifactName, err)
+		return channels.UploadOutcome{}, fmt.Errorf(`upload %s failed; remote file was left in place: %w`, artifactName, err)
 	}
 	reportUploadVerification(progress, info.Size())
 	controlCtx, controlCancel = c.controlContext(ctx)
@@ -289,16 +286,10 @@ func (c *Client) uploadFile(ctx context.Context, localPath, cleanName, artifactN
 		if verifyErr == nil && verifiedFile.Size == info.Size() {
 			return channels.UploadOutcome{File: verifiedFile}, nil
 		}
-		cleanupCtx, cleanupCancel := c.cleanupContext(ctx)
-		_ = c.delete(cleanupCtx, cleanName)
-		cleanupCancel()
-		return channels.UploadOutcome{}, fmt.Errorf(`verify remote %s failed: %w`, artifactName, err)
+		return channels.UploadOutcome{}, fmt.Errorf(`verify remote %s failed; remote file was left in place: %w`, artifactName, err)
 	}
 	if remoteFile.Size != info.Size() {
-		cleanupCtx, cleanupCancel := c.cleanupContext(ctx)
-		_ = c.delete(cleanupCtx, cleanName)
-		cleanupCancel()
-		return channels.UploadOutcome{}, fmt.Errorf(`remote %s size mismatch: local=%d remote=%d`, artifactName, info.Size(), remoteFile.Size)
+		return channels.UploadOutcome{}, fmt.Errorf(`remote %s size mismatch: local=%d remote=%d; remote file was left in place`, artifactName, info.Size(), remoteFile.Size)
 	}
 	return channels.UploadOutcome{File: remoteFile}, nil
 }
@@ -459,7 +450,7 @@ func (c *Client) put(ctx context.Context, remotePath string, body io.Reader, siz
 		body = channels.NewRateLimitedReader(ctx, body, bytesPerSecond)
 	}
 	body = channels.NewUploadProgressReader(body, size, progress)
-	response, err := c.request(ctx, http.MethodPut, remotePath, body, size, nil)
+	response, err := c.request(ctx, http.MethodPut, remotePath, body, size, map[string]string{"If-None-Match": "*"})
 	if err != nil {
 		return err
 	}

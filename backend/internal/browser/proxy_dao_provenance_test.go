@@ -198,3 +198,31 @@ func TestIPHealthRevisionRejectsRevertedConfiguration(t *testing.T) {
 		t.Fatalf("stale result accepted: %v, %v", updated, err)
 	}
 }
+
+func TestIPHealthRevisionSurvivesUnchangedReplaceAll(t *testing.T) {
+	db, err := database.NewDB(filepath.Join(t.TempDir(), "stable.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := db.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	dao := NewSQLiteProxyDAO(db.GetConn())
+	p := Proxy{ProxyId: "p", ProxyConfig: "http://a:80"}
+	if err := dao.Upsert(p); err != nil {
+		t.Fatal(err)
+	}
+	revision, err := dao.IPHealthRevision(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.ProxyName = "renamed"
+	if err := dao.ReplaceAll([]Proxy{p, {ProxyId: "other", ProxyConfig: "http://b:80"}}); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := dao.UpdateIPHealthResultIfUnchanged(p, revision, `{"ip":"new"}`)
+	if err != nil || !updated {
+		t.Fatalf("unchanged proxy rejected: %v, %v", updated, err)
+	}
+}

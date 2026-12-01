@@ -132,15 +132,36 @@ func backupWriteProfileMetadata(zipPath string, manifest ProfilePackageManifest,
 	return metadataPath, nil
 }
 
+func ensureBackupMetadataReplaceable(metadataPath, backupFileName string) error {
+	if info, err := os.Lstat(metadataPath); err == nil {
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("同名元数据路径不是普通文件")
+		}
+		if _, err := readBackupMetadataForFile(metadataPath, backupFileName); err != nil {
+			return fmt.Errorf("同名文件不是对应的备份元数据，已保留: %w", err)
+		}
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("检查备份元数据失败: %w", err)
+	}
+	return nil
+}
+
 func writeBackupMetadataFile(metadataPath string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(metadataPath), 0755); err != nil {
 		return fmt.Errorf("创建备份元数据目录失败: %w", err)
 	}
-	tmpPath := metadataPath + ".tmp"
-	file, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	var incoming backupMetadata
+	if err := json.Unmarshal(data, &incoming); err != nil {
+		return fmt.Errorf("解析新备份元数据失败: %w", err)
+	}
+	if err := ensureBackupMetadataReplaceable(metadataPath, filepath.Base(incoming.BackupFile)); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(filepath.Dir(metadataPath), ".ant-backup-metadata-*.tmp")
 	if err != nil {
 		return fmt.Errorf("创建备份元数据临时文件失败: %w", err)
 	}
+	tmpPath := file.Name()
 	if _, err := file.Write(data); err != nil {
 		_ = file.Close()
 		_ = os.Remove(tmpPath)
@@ -154,10 +175,6 @@ func writeBackupMetadataFile(metadataPath string, data []byte) error {
 	if err := file.Close(); err != nil {
 		_ = os.Remove(tmpPath)
 		return fmt.Errorf("关闭备份元数据失败: %w", err)
-	}
-	if err := os.Remove(metadataPath); err != nil && !os.IsNotExist(err) {
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("替换备份元数据失败: %w", err)
 	}
 	if err := os.Rename(tmpPath, metadataPath); err != nil {
 		_ = os.Remove(tmpPath)
