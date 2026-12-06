@@ -3,12 +3,12 @@ package proxy
 import (
 	"ant-chrome/backend/internal/config"
 	"context"
-	"fmt"
+	"errors"
 	"io"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestIPHealthRejectsInvalidIP(t *testing.T) {
@@ -42,123 +42,143 @@ func (transport ipHealthTestTransport) RoundTrip(req *http.Request) (*http.Respo
 	return transport(req)
 }
 
-func TestIPHealthFallbackAfterPrimaryTimeout(t *testing.T) {
-	var calls []string
-	client := &http.Client{Transport: ipHealthTestTransport(func(req *http.Request) (*http.Response, error) {
-		calls = append(calls, req.URL.String())
-		if req.URL.String() == DefaultIPHealthURL {
-			return nil, context.DeadlineExceeded
-		}
-		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"ip":"203.0.113.42","city":"Incheon"}`))}, nil
-	})}
-	result, err := fetchIPHealthWithFallback(context.Background(), client, IPHealthConfig{URL: DefaultIPHealthURL, Source: "ip_health", Parser: "json"}, true)
-	if err != nil || result["_source"] != "ipwhois" || !slices.Equal(calls, []string{DefaultIPHealthURL, ipHealthIPWhoisURL}) {
-		t.Fatalf("result=%v calls=%v error=%v", result, calls, err)
-	}
-}
-
-func TestIPHealthCustomTargetFallsBackInOrder(t *testing.T) {
-	var calls []string
-	client := &http.Client{Transport: ipHealthTestTransport(func(req *http.Request) (*http.Response, error) {
-		calls = append(calls, req.URL.String())
-		if req.URL.String() == ipHealthIPWhoisURL {
-			return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"ip":"203.0.113.42"}`))}, nil
-		}
-		return &http.Response{StatusCode: 503, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("unavailable"))}, nil
-	})}
-	result, err := fetchIPHealthWithFallback(context.Background(), client, IPHealthConfig{URL: "https://custom.example/ip", Source: "custom", Parser: "json"}, false)
-	if err != nil || result["_source"] != "ipwhois" || !slices.Equal(calls, []string{"https://custom.example/ip", DefaultIPHealthURL, ipHealthIPWhoisURL}) {
-		t.Fatalf("result=%v calls=%v error=%v", result, calls, err)
-	}
-}
-
-func TestIPHealthChallengeFallback(t *testing.T) {
-	const challenge = `<!DOCTYPE html><html><head><title>Just a moment...</title></head></html>`
-	const trace = "ip=203.0.113.42\nloc=KR\n"
-	const ipwhois = `{"success":true,"ip":"203.0.113.42","country":"South Korea","city":"Incheon"}`
-	const limited = `{"success":false,"message":"Rate limit exceeded"}`
-	primary := IPHealthConfig{URL: DefaultIPHealthURL, Source: "ip_health", Parser: "json"}
-
-	for _, tc := range []struct {
-		name        string
-		isDefault   bool
-		status      int
-		challenge   bool
-		primary     string
-		ipwhois     string
-		trace       string
-		wantTargets []string
-		wantSource  string
-		wantName    string
-		wantError   string
+func TestIPHealthConcurrentPreference(t *testing.T) {
+	tests := []struct {
+		name           string
+		primaryDelay   time.Duration
+		primaryFailure bool
+		backupDelay    time.Duration
+		preference     time.Duration
+		want           string
 	}{
-		{name: "header challenge prefers city", isDefault: true, status: 403, challenge: true, primary: challenge, ipwhois: ipwhois, wantTargets: []string{ipHealthIPWhoisURL}, wantSource: ipHealthIPWhoisSource, wantName: "IPWhois"},
-		{name: "HTML challenge and IPWhois rate limit", isDefault: true, status: 403, primary: challenge, ipwhois: limited, trace: trace, wantTargets: []string{ipHealthIPWhoisURL, ipHealthTraceURL}, wantSource: ipHealthTraceParser, wantName: "Cloudflare Trace"},
-		{name: "IPWhois omits its IP", isDefault: true, status: 403, primary: challenge, ipwhois: `{"success":true,"city":"Incheon"}`, trace: trace, wantTargets: []string{ipHealthIPWhoisURL, ipHealthTraceURL}, wantSource: ipHealthTraceParser, wantName: "Cloudflare Trace"},
-		{name: "explicit IPPure challenge", status: 403, challenge: true, primary: challenge, ipwhois: ipwhois, wantTargets: []string{ipHealthIPWhoisURL}, wantSource: ipHealthIPWhoisSource, wantName: "IPWhois"},
-		{name: "ordinary forbidden HTML", isDefault: true, status: 403, primary: "<html>Forbidden</html>", ipwhois: ipwhois, wantTargets: []string{ipHealthIPWhoisURL}, wantSource: ipHealthIPWhoisSource, wantName: "IPWhois"},
-		{name: "both alternate queries fail", isDefault: true, status: 403, primary: challenge, ipwhois: limited, trace: "loc=KR", wantTargets: []string{ipHealthIPWhoisURL, ipHealthTraceURL}, wantError: "其他检测接口均失败"},
-		{name: "default success", isDefault: true, status: 200, primary: `{"ip":"198.51.100.10","fraudScore":12}`, wantSource: "ip_health", wantName: "IPPure"},
-	} {
+		{"primary wins despite faster backup", 30 * time.Millisecond, false, 5 * time.Millisecond, 100 * time.Millisecond, "ip_health"},
+		{"backup wins after preference", 250 * time.Millisecond, false, 5 * time.Millisecond, 40 * time.Millisecond, "ipwhois"},
+		{"backup wins after primary failure", 5 * time.Millisecond, true, 20 * time.Millisecond, 100 * time.Millisecond, "ipwhois"},
+	}
+	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			var fallbackTargets []string
 			client := &http.Client{Transport: ipHealthTestTransport(func(req *http.Request) (*http.Response, error) {
-				header := make(http.Header)
-				switch req.URL.String() {
-				case DefaultIPHealthURL:
-					if tc.challenge {
-						header.Set("cf-mitigated", "challenge")
-					}
-					return &http.Response{StatusCode: tc.status, Header: header, Body: io.NopCloser(strings.NewReader(tc.primary))}, nil
-				case ipHealthIPWhoisURL:
-					fallbackTargets = append(fallbackTargets, ipHealthIPWhoisURL)
-					return &http.Response{StatusCode: 200, Header: header, Body: io.NopCloser(strings.NewReader(tc.ipwhois))}, nil
-				case ipHealthTraceURL:
-					fallbackTargets = append(fallbackTargets, ipHealthTraceURL)
-					return &http.Response{StatusCode: 200, Header: header, Body: io.NopCloser(strings.NewReader(tc.trace))}, nil
-				default:
-					return nil, fmt.Errorf("unexpected target: %s", req.URL)
+				delay := tc.backupDelay
+				if req.URL.String() == DefaultIPHealthURL {
+					delay = tc.primaryDelay
 				}
+				if req.URL.String() == ipHealthTraceURL {
+					delay = 200 * time.Millisecond
+				}
+				select {
+				case <-time.After(delay):
+				case <-req.Context().Done():
+					return nil, req.Context().Err()
+				}
+				if req.URL.String() == DefaultIPHealthURL && tc.primaryFailure {
+					return nil, errors.New("unavailable")
+				}
+				body := `{"ip":"203.0.113.42"}`
+				if req.URL.String() == ipHealthTraceURL {
+					body = "ip=203.0.113.42\nloc=KR\n"
+				}
+				return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
 			})}
-
-			result, err := fetchIPHealthWithFallback(context.Background(), client, primary, tc.isDefault)
-			if !slices.Equal(fallbackTargets, tc.wantTargets) {
-				t.Fatalf("fallback order = %v, want %v", fallbackTargets, tc.wantTargets)
-			}
-			if tc.wantError != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantError) || strings.Contains(err.Error(), "<html") || result["_statusCode"] != 403 {
-					t.Fatalf("error = %v, data = %v", err, result)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if tc.wantSource != "" {
-				if result["_source"] != tc.wantSource || result["_sourceName"] != tc.wantName {
-					t.Fatalf("unexpected fallback data: %v", result)
-				}
-				if _, exists := result["_fallbackFrom"]; exists {
-					t.Fatalf("fallback metadata should not be shown: %v", result)
-				}
-				if tc.wantSource != "ip_health" && result["ip"] != "203.0.113.42" {
-					t.Fatalf("unexpected fallback IP: %v", result)
-				}
-				if tc.wantSource == ipHealthIPWhoisSource && result["city"] != "Incheon" {
-					t.Fatalf("IPWhois city is missing: %v", result)
-				}
-				if tc.wantSource == ipHealthTraceParser && result["loc"] != "KR" {
-					t.Fatalf("Cloudflare country is missing: %v", result)
-				}
-				if _, hasRisk := result["fraudScore"]; hasRisk && tc.wantSource != "ip_health" {
-					t.Fatalf("fallback unexpectedly reported a risk score: %v", result)
-				}
-				if tc.wantSource == "ip_health" && (result["ip"] != "198.51.100.10" || result["fraudScore"] != float64(12)) {
-					t.Fatalf("unexpected primary data: %v", result)
-				}
-			} else if result["ip"] != "198.51.100.10" || result["fraudScore"] != float64(12) {
-				t.Fatalf("unexpected primary data: %v", result)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			result, err := fetchIPHealthConcurrent(ctx, client, IPHealthConfig{URL: DefaultIPHealthURL, Source: "ip_health", Parser: "json"}, tc.preference)
+			if err != nil || result["_source"] != tc.want {
+				t.Fatalf("result=%v error=%v, want source %s", result, err, tc.want)
 			}
 		})
+	}
+}
+
+func TestIPHealthConcurrentCancelsOtherRequests(t *testing.T) {
+	canceled := make(chan string, 2)
+	started := make(chan struct{}, 3)
+	ready := make(chan struct{})
+	go func() {
+		for i := 0; i < 3; i++ {
+			<-started
+		}
+		close(ready)
+	}()
+	client := &http.Client{Transport: ipHealthTestTransport(func(req *http.Request) (*http.Response, error) {
+		started <- struct{}{}
+		if req.URL.String() == ipHealthIPWhoisURL {
+			<-ready
+			return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"ip":"203.0.113.42"}`))}, nil
+		}
+		<-req.Context().Done()
+		canceled <- req.URL.String()
+		return nil, req.Context().Err()
+	})}
+	result, err := fetchIPHealthConcurrent(context.Background(), client, IPHealthConfig{URL: DefaultIPHealthURL, Source: "ip_health", Parser: "json"}, 30*time.Millisecond)
+	if err != nil || result["_source"] != "ipwhois" {
+		t.Fatalf("result=%v error=%v", result, err)
+	}
+	for i := 0; i < 2; i++ {
+		select {
+		case <-canceled:
+		case <-time.After(time.Second):
+			t.Fatal("request was not canceled")
+		}
+	}
+}
+
+func TestIPHealthConcurrentCloudflareFallback(t *testing.T) {
+	client := &http.Client{Transport: ipHealthTestTransport(func(req *http.Request) (*http.Response, error) {
+		body := `{}`
+		if req.URL.String() == ipHealthTraceURL {
+			body = "ip=203.0.113.42\nloc=KR\n"
+		}
+		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	result, err := fetchIPHealthConcurrent(context.Background(), client, IPHealthConfig{URL: DefaultIPHealthURL, Source: "ip_health", Parser: "json"}, time.Second)
+	if err != nil || result["_source"] != ipHealthTraceParser || result["_sourceName"] != "Cloudflare Trace" || result["loc"] != "KR" {
+		t.Fatalf("result=%v error=%v", result, err)
+	}
+}
+
+func TestIPHealthConcurrentTimeout(t *testing.T) {
+	client := &http.Client{Transport: ipHealthTestTransport(func(req *http.Request) (*http.Response, error) {
+		<-req.Context().Done()
+		return nil, req.Context().Err()
+	})}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	result, err := fetchIPHealthConcurrent(ctx, client, IPHealthConfig{URL: DefaultIPHealthURL, Source: "ip_health", Parser: "json"}, 10*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "其他检测接口均失败") || result["error"] == nil {
+		t.Fatalf("result=%v error=%v", result, err)
+	}
+	if time.Since(start) > 500*time.Millisecond {
+		t.Fatal("overall deadline was not respected")
+	}
+}
+
+func TestIPHealthConcurrentCustomTarget(t *testing.T) {
+	client := &http.Client{Transport: ipHealthTestTransport(func(req *http.Request) (*http.Response, error) {
+		if req.URL.String() != "https://custom.example/ip" {
+			<-req.Context().Done()
+			return nil, req.Context().Err()
+		}
+		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"ip":"203.0.113.42"}`))}, nil
+	})}
+	result, err := fetchIPHealthConcurrent(context.Background(), client, IPHealthConfig{URL: "https://custom.example/ip", Source: "custom", Parser: "json"}, time.Second)
+	if err != nil || result["_source"] != "custom" {
+		t.Fatalf("result=%v error=%v", result, err)
+	}
+}
+
+func TestIPHealthChallengeResponse(t *testing.T) {
+	for _, challenge := range []bool{true, false} {
+		client := &http.Client{Transport: ipHealthTestTransport(func(*http.Request) (*http.Response, error) {
+			header := make(http.Header)
+			if challenge {
+				header.Set("cf-mitigated", "challenge")
+			}
+			return &http.Response{StatusCode: 403, Header: header, Body: io.NopCloser(strings.NewReader(`<!DOCTYPE html><html><head><title>Just a moment...</title></head></html>`))}, nil
+		})}
+		result, err := fetchIPHealthTarget(context.Background(), client, IPHealthConfig{URL: DefaultIPHealthURL, Source: "ip_health", Parser: "json"})
+		if !errors.Is(err, errIPHealthChallenge) || result["_statusCode"] != 403 || strings.Contains(err.Error(), "<html") {
+			t.Fatalf("result=%v error=%v", result, err)
+		}
 	}
 }

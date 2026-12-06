@@ -7,7 +7,7 @@ import (
 )
 
 const defaultBridgeStartTimeoutMs = 15000
-const defaultSpeedTargetTimeoutMs = 3000
+const defaultSpeedTargetTimeoutMs = 2000
 const defaultIPHealthTargetTimeoutMs = 10000
 
 func NormalizeCheckSettings(settings config.ProxyCheckConfig) config.ProxyCheckConfig {

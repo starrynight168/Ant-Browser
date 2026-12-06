@@ -21,8 +21,8 @@ const (
 	ipHealthIPWhoisSource  = "ipwhois"
 	ipHealthTraceURL       = "https://www.cloudflare.com/cdn-cgi/trace"
 	ipHealthTraceParser    = "cloudflare_trace"
-	ipHealthPrimaryLimit   = 10 * time.Second
-	ipHealthFallbackLimit  = 5 * time.Second
+	ipHealthPrimaryLimit   = 2 * time.Second
+	ipHealthTotalLimit     = 5 * time.Second
 	maxIPHealthResponseLen = 256 * 1024
 )
 
@@ -79,16 +79,16 @@ func FetchIPHealthInfo(
 		return meta, fmt.Errorf("未找到代理配置")
 	}
 
-	client, releaseClient, err := buildIPHealthHTTPClient(src, proxyId, proxies, xrayMgr, singboxMgr, clashMgr, mieruMgr, connectorType, target.Timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), ipHealthTotalLimit)
+	defer cancel()
+	client, releaseClient, err := buildIPHealthHTTPClient(ctx, src, proxyId, proxies, xrayMgr, singboxMgr, clashMgr, mieruMgr, connectorType, target.Timeout)
 	if err != nil {
 		meta["error"] = err.Error()
 		return meta, fmt.Errorf("创建 IP 健康检测客户端失败（source=%s）: %w", target.Source, err)
 	}
-	defer releaseClient()
+	defer func() { go releaseClient() }()
 
-	ctx, cancel := context.WithTimeout(context.Background(), target.Timeout+3*ipHealthFallbackLimit)
-	defer cancel()
-	return fetchIPHealthWithFallback(ctx, client, target, useDefaultTarget)
+	return fetchIPHealthConcurrent(ctx, client, target, ipHealthPrimaryLimit)
 }
 
 func ipHealthTargetMetadata(target IPHealthConfig) map[string]interface{} {
@@ -108,47 +108,81 @@ func ipHealthTargetMetadata(target IPHealthConfig) map[string]interface{} {
 	return map[string]interface{}{"_source": target.Source, "_sourceName": name, "_targetUrl": target.URL, "_parser": target.Parser}
 }
 
-func fetchIPHealthWithFallback(ctx context.Context, client *http.Client, target IPHealthConfig, useDefaultTarget bool) (map[string]interface{}, error) {
-	primaryLimit := target.Timeout
-	if primaryLimit <= 0 || useDefaultTarget {
-		primaryLimit = ipHealthPrimaryLimit
-	}
-	primaryCtx, cancelPrimary := context.WithTimeout(ctx, primaryLimit)
-	result, err := fetchIPHealthTarget(primaryCtx, client, target)
-	cancelPrimary()
-	if err == nil || ctx.Err() != nil {
-		return result, err
-	}
-	primaryErr := err
-	fallbacks := []IPHealthConfig{
+func fetchIPHealthConcurrent(ctx context.Context, client *http.Client, target IPHealthConfig, preference time.Duration) (map[string]interface{}, error) {
+	targets := []IPHealthConfig{target}
+	for _, fallback := range []IPHealthConfig{
 		{URL: DefaultIPHealthURL, Source: "ip_health", Name: "IPPure", Parser: "json"},
 		{URL: ipHealthIPWhoisURL, Source: ipHealthIPWhoisSource, Name: "IPWhois", Parser: "json"},
 		{URL: ipHealthTraceURL, Source: ipHealthTraceParser, Name: "Cloudflare Trace", Parser: ipHealthTraceParser},
+	} {
+		if !sameIPHealthURL(target.URL, fallback.URL) {
+			targets = append(targets, fallback)
+		}
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type response struct {
+		index int
+		data  map[string]interface{}
+		err   error
+	}
+	responses := make(chan response, len(targets))
+	for i, candidate := range targets {
+		go func(index int, candidate IPHealthConfig) {
+			data, err := fetchIPHealthTarget(ctx, client, candidate)
+			responses <- response{index: index, data: data, err: err}
+		}(i, candidate)
+	}
+	timer := time.NewTimer(preference)
+	defer timer.Stop()
+	var backup map[string]interface{}
+	primary := ipHealthTargetMetadata(target)
+	var primaryErr error
 	var failures []error
-	for _, fallback := range fallbacks {
-		if sameIPHealthURL(target.URL, fallback.URL) {
-			continue
-		}
-		if ctx.Err() != nil {
+	primaryPending := true
+	for remaining := len(targets); remaining > 0; {
+		select {
+		case item := <-responses:
+			remaining--
+			if item.index == 0 {
+				primaryPending = false
+				primary = item.data
+				primaryErr = item.err
+				if item.err == nil {
+					return item.data, nil
+				}
+				if backup != nil {
+					return backup, nil
+				}
+			} else if item.err == nil {
+				if !primaryPending {
+					return item.data, nil
+				}
+				if backup == nil {
+					backup = item.data
+				}
+			} else {
+				failures = append(failures, fmt.Errorf("%s：%w", targets[item.index].Source, item.err))
+			}
+		case <-timer.C:
+			primaryPending = false
+			if backup != nil {
+				return backup, nil
+			}
+		case <-ctx.Done():
+			if backup != nil {
+				return backup, nil
+			}
 			failures = append(failures, ctx.Err())
-			break
+			remaining = 0
 		}
-		requestContext, cancel := context.WithTimeout(ctx, ipHealthFallbackLimit)
-		backup, backupErr := fetchIPHealthTarget(requestContext, client, fallback)
-		cancel()
-		if backupErr == nil && net.ParseIP(mapString(backup, "ip")) == nil {
-			backupErr = fmt.Errorf("响应缺少有效出口 IP")
-		}
-		if backupErr != nil {
-			failures = append(failures, fmt.Errorf("%s：%w", fallback.Source, backupErr))
-			continue
-		}
-		return backup, nil
+	}
+	if primaryErr == nil {
+		primaryErr = ctx.Err()
 	}
 	combined := fmt.Errorf("%s 查询失败：%v；其他检测接口均失败：%w", ipHealthTargetMetadata(target)["_sourceName"], primaryErr, errors.Join(failures...))
-	result["error"] = combined.Error()
-	return result, combined
+	primary["error"] = combined.Error()
+	return primary, combined
 }
 
 func sameIPHealthURL(a, b string) bool {
@@ -276,6 +310,7 @@ func mapString(data map[string]interface{}, key string) string {
 }
 
 func buildIPHealthHTTPClient(
+	ctx context.Context,
 	src string,
 	proxyId string,
 	proxies []config.BrowserProxy,
@@ -286,7 +321,27 @@ func buildIPHealthHTTPClient(
 	connectorType string,
 	timeout time.Duration,
 ) (*http.Client, func(), error) {
-	return buildProbeHTTPClientContext(context.Background(), src, proxyId, proxies, xrayMgr, singboxMgr, clashMgr, mieruMgr, connectorType, timeout)
+	type clientResult struct {
+		client  *http.Client
+		release func()
+		err     error
+	}
+	results := make(chan clientResult, 1)
+	go func() {
+		client, release, err := buildProbeHTTPClientContext(ctx, src, proxyId, proxies, xrayMgr, singboxMgr, clashMgr, mieruMgr, connectorType, timeout)
+		results <- clientResult{client, release, err}
+	}()
+	select {
+	case result := <-results:
+		return result.client, result.release, result.err
+	case <-ctx.Done():
+		go func() {
+			if result := <-results; result.release != nil {
+				result.release()
+			}
+		}()
+		return nil, nil, ctx.Err()
+	}
 }
 
 func resolveIPHealthSource(cfg *IPHealthConfig, targetURL string) string {

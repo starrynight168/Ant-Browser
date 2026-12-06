@@ -62,6 +62,27 @@ func TestSpeedTestRequestDoesNotRetryOnNonTimeout(t *testing.T) {
 	}
 }
 
+func TestSpeedTestRequestSharesDeadlineAcrossMethods(t *testing.T) {
+	var requests atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.Method == http.MethodHead {
+			time.Sleep(40 * time.Millisecond)
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, _, err := doSpeedTestRequestContext(ctx, server.Client(), server.URL)
+	if !errors.Is(err, context.DeadlineExceeded) || requests.Load() != 2 || time.Since(start) > 500*time.Millisecond {
+		t.Fatalf("error=%v requests=%d elapsed=%v", err, requests.Load(), time.Since(start))
+	}
+}
+
 func TestIsSpeedTestTimeoutError(t *testing.T) {
 	cases := []struct {
 		name string

@@ -696,7 +696,7 @@ String _formatIpHealthLabel(Map<String, dynamic>? health) {
   if (health == null) return '';
   final source = _ipHealthSourceLabel(health);
   if (health['ok'] != true) {
-    return ['检测失败', if (source.isNotEmpty) '检测：$source'].join(' | ');
+    return '检测失败';
   }
   final raw = health['rawData'];
   final details = raw is Map ? raw : health;
@@ -2572,9 +2572,14 @@ socks5://user:password@proxy.example.com:1080''',
       final row = Map<String, dynamic>.from(result as Map);
       _speedResults[id] = row;
       if (mounted) setState(() {});
+      final error = (row['error'] ?? '未知错误').toString();
+      final timedOut = error.toLowerCase().contains('timeout') ||
+          error.toLowerCase().contains('deadline exceeded');
       final message = row['ok'] == true
           ? '连接成功，延迟 ${row['latencyMs'] ?? 0} ms'
-          : '连接失败：${row['error'] ?? '未知错误'}';
+          : timedOut
+          ? '连接测速超时：检测目标未响应，请重试或检查代理连接'
+          : '连接失败：$error';
       if (mounted) showPrismNotice(context, message);
     } catch (error) {
       if (mounted) showPrismNotice(context, error.toString());

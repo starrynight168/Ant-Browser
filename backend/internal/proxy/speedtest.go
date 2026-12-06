@@ -23,6 +23,7 @@ import (
 // 使用 HTTP 与 Clash 客户端保持一致
 
 const DefaultSpeedTestURL = "http://www.gstatic.com/generate_204"
+const maxSpeedTestDuration = 2 * time.Second
 
 // SpeedTestConfig 测速参数
 type SpeedTestConfig struct {
@@ -34,7 +35,7 @@ type SpeedTestConfig struct {
 }
 
 var DefaultSpeedTestConfig = SpeedTestConfig{
-	Timeout:    3 * time.Second,
+	Timeout:    maxSpeedTestDuration,
 	TCPTimeout: 3 * time.Second,
 }
 
@@ -112,10 +113,16 @@ func lightHTTPDelayTestWithConnector(
 	}
 	defer releaseClient()
 
+	requestTimeout := maxSpeedTestDuration
+	if cfg.Timeout > 0 && cfg.Timeout < requestTimeout {
+		requestTimeout = cfg.Timeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+	defer cancel()
 	var lastErr error
 	var lastLatency int64
 	for _, testURL := range testURLs {
-		latency, statusCode, err := doSpeedTestRequest(client, testURL)
+		latency, statusCode, err := doSpeedTestRequestContext(ctx, client, testURL)
 		lastLatency = latency
 		if err != nil {
 			lastErr = err
@@ -287,15 +294,21 @@ func latestXrayErrorSummary(path string) string {
 }
 
 func doSpeedTestRequest(client *http.Client, testURL string) (int64, int, error) {
-	latency, statusCode, err := doSpeedTestProbe(client, http.MethodHead, testURL)
+	ctx, cancel := context.WithTimeout(context.Background(), maxSpeedTestDuration)
+	defer cancel()
+	return doSpeedTestRequestContext(ctx, client, testURL)
+}
+
+func doSpeedTestRequestContext(ctx context.Context, client *http.Client, testURL string) (int64, int, error) {
+	latency, statusCode, err := doSpeedTestProbe(ctx, client, http.MethodHead, testURL)
 	if err != nil {
 		return latency, statusCode, err
 	}
 	if statusCode == http.StatusMethodNotAllowed || statusCode == http.StatusNotImplemented {
-		return doSpeedTestProbe(client, http.MethodGet, testURL)
+		return doSpeedTestProbe(ctx, client, http.MethodGet, testURL)
 	}
 	// 第一次请求负责建立连接（TCP/代理握手，数值偏大），报告第二次（热连接）请求的纯往返延迟。
-	secondLatency, secondStatusCode, secondErr := doSpeedTestProbe(client, http.MethodHead, testURL)
+	secondLatency, secondStatusCode, secondErr := doSpeedTestProbe(ctx, client, http.MethodHead, testURL)
 	if secondErr == nil {
 		return secondLatency, secondStatusCode, nil
 	}
@@ -304,12 +317,12 @@ func doSpeedTestRequest(client *http.Client, testURL string) (int64, int, error)
 
 // doSpeedTestProbe 带超时重试的探测请求：冷启动的桥接/内核可能恰好卡在超时边界，
 // 第一次请求负责建连，重试时连接通常已就绪，避免把"慢而非死"的节点误判为失败。
-func doSpeedTestProbe(client *http.Client, method string, testURL string) (int64, int, error) {
-	latency, statusCode, err := doSpeedTestRequestWithMethod(client, method, testURL)
-	if err == nil || !isSpeedTestTimeoutError(err) {
+func doSpeedTestProbe(ctx context.Context, client *http.Client, method string, testURL string) (int64, int, error) {
+	latency, statusCode, err := doSpeedTestRequestWithMethod(ctx, client, method, testURL)
+	if err == nil || ctx.Err() != nil || !isSpeedTestTimeoutError(err) {
 		return latency, statusCode, err
 	}
-	return doSpeedTestRequestWithMethod(client, method, testURL)
+	return doSpeedTestRequestWithMethod(ctx, client, method, testURL)
 }
 
 // isSpeedTestTimeoutError 判断是否为超时类错误（客户端整体超时 / 上下文截止 / 底层 i/o 超时）。
@@ -326,9 +339,9 @@ func isSpeedTestTimeoutError(err error) bool {
 		strings.Contains(message, "i/o timeout")
 }
 
-func doSpeedTestRequestWithMethod(client *http.Client, method string, testURL string) (int64, int, error) {
+func doSpeedTestRequestWithMethod(ctx context.Context, client *http.Client, method string, testURL string) (int64, int, error) {
 	start := time.Now()
-	req, err := http.NewRequest(method, testURL, nil)
+	req, err := http.NewRequestWithContext(ctx, method, testURL, nil)
 	if err != nil {
 		return 0, 0, fmt.Errorf("测速请求创建失败: %w", err)
 	}
