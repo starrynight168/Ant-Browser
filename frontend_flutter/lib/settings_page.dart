@@ -257,26 +257,14 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _reset() async {
-    final confirm = await showPrismDialog<bool>(
+    final confirm = await showPrismConfirmDialog(
       context: context,
-      useRootNavigator: false,
-      builder: (context) => PrismDialog(
-        title: const Text('恢复默认设置？'),
-        destructive: true,
-        content: const Text('这会重置应用的托管设置与外观偏好。'),
-        actions: [
-          prism.TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
-          ),
-          prism.FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('恢复默认'),
-          ),
-        ],
-      ),
+      title: '恢复默认设置？',
+      message: '这会重置应用的托管设置与外观偏好。',
+      confirmLabel: '恢复默认',
+      destructive: true,
     );
-    if (confirm != true) return;
+    if (!confirm) return;
     setState(() => _saving = true);
     try {
       await AppBridge.call('ResetManagedSettings');
@@ -834,88 +822,82 @@ class _SettingsPageState extends State<SettingsPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Live Prism Theme Showcase Card
-        RepaintBoundary(
-          child: PrismStaggerIn(
-            index: _staggerSeq++,
-            initialDelay: const Duration(milliseconds: 55),
-            child: PrismHoverGlow(
-              radius: prism.AppCorner.xl,
-              child: prism.Card(
-                radius: prism.AppCorner.xl,
-                inert: true,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 16,
-                ),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final info = Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          spacing: 12,
-                          runSpacing: 10,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            const PrismBadge(
-                              label: 'Prism UI 实时预览',
-                              glyph: AntGlyphs.sparkles,
-                              tone: PrismTone.primary,
-                            ),
-                            PrismBadge(
-                              label: switch (currentStyle) {
-                                'vivid' => '鲜明 Vivid',
-                                'soft' => '柔和 Soft',
-                                'monochrome' => '单色 Monochrome',
-                                _ => '浸润 Tinted',
-                              },
-                              tone: PrismTone.info,
-                            ),
-                          ],
-                        ),
-                      ],
-                    );
-                    final actions = Wrap(
-                      spacing: 12,
-                      runSpacing: 10,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        PrismHoverMotion(
-                          child: prism.FilledButton(
-                            onPressed: () {},
-                            child: const Text('主按钮'),
-                          ),
-                        ),
-                        PrismTonalButton(
-                          onPressed: () {},
-                          child: const Text('柔和按钮'),
-                        ),
-                        PrismHoverMotion(
-                          child: prism.OutlinedButton(
-                            onPressed: () {},
-                            child: const Text('次按钮'),
-                          ),
-                        ),
-                        prism.Switch(value: true, onChanged: (_) {}),
-                      ],
-                    );
-                    if (constraints.maxWidth >= 680) {
-                      return Row(
-                        children: [
-                          Expanded(child: info),
-                          const SizedBox(width: 16),
-                          actions,
-                        ],
-                      );
-                    }
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [info, const SizedBox(height: 16), actions],
-                    );
-                  },
-                ),
-              ),
-            ),
+        PrismHoverCard(
+          staggerIndex: _staggerSeq++,
+          staggerDelay: const Duration(milliseconds: 55),
+          radius: prism.AppCorner.xl,
+          lift: true,
+          inert: true,
+          padding: const EdgeInsets.symmetric(
+            horizontal: 18,
+            vertical: 16,
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final info = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 10,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      const PrismBadge(
+                        label: 'Prism UI 实时预览',
+                        glyph: AntGlyphs.sparkles,
+                        tone: PrismTone.primary,
+                      ),
+                      PrismBadge(
+                        label: switch (currentStyle) {
+                          'vivid' => '鲜明 Vivid',
+                          'soft' => '柔和 Soft',
+                          'monochrome' => '单色 Monochrome',
+                          _ => '浸润 Tinted',
+                        },
+                        tone: PrismTone.info,
+                      ),
+                    ],
+                  ),
+                ],
+              );
+              final actions = Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  PrismHoverMotion(
+                    child: prism.FilledButton(
+                      onPressed: () {},
+                      child: const Text('主按钮'),
+                    ),
+                  ),
+                  PrismTonalButton(
+                    onPressed: () {},
+                    child: const Text('柔和按钮'),
+                  ),
+                  PrismHoverMotion(
+                    child: prism.OutlinedButton(
+                      onPressed: () {},
+                      child: const Text('次按钮'),
+                    ),
+                  ),
+                  prism.Switch(value: true, onChanged: (_) {}),
+                ],
+              );
+              if (constraints.maxWidth >= 680) {
+                return Row(
+                  children: [
+                    Expanded(child: info),
+                    const SizedBox(width: 16),
+                    actions,
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [info, const SizedBox(height: 16), actions],
+              );
+            },
           ),
         ),
         const SizedBox(height: 16),
@@ -1117,43 +1099,43 @@ class _SettingsPageState extends State<SettingsPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Runtime Status Summary Row
-        PrismStaggerIn(
-          index: _staggerSeq++,
-          initialDelay: const Duration(milliseconds: 55),
-          child: Wrap(
-            spacing: 16,
-            runSpacing: 14,
-            children: [
+        PrismMetricGrid(
+          tiles: [
+            PrismMetricTile(
+              label: '运行环境状态',
+              value: automationReady
+                  ? '已就绪'
+                  : automationInstalling
+                  ? '安装中'
+                  : '未就绪',
+              glyph: AntGlyphs.robot,
+              tone: automationReady
+                  ? PrismTone.success
+                  : automationInstalling
+                  ? PrismTone.warning
+                  : PrismTone.danger,
+              staggerIndex: _staggerSeq++,
+              staggerDelay: const Duration(milliseconds: 55),
+            ),
+            if ('${automationStatus['nodeVersion'] ?? ''}'.isNotEmpty)
               PrismMetricTile(
-                label: '运行环境状态',
-                value: automationReady
-                    ? '已就绪'
-                    : automationInstalling
-                    ? '安装中'
-                    : '未就绪',
-                glyph: AntGlyphs.robot,
-                tone: automationReady
-                    ? PrismTone.success
-                    : automationInstalling
-                    ? PrismTone.warning
-                    : PrismTone.danger,
+                label: 'Node 版本',
+                value: '${automationStatus['nodeVersion']}',
+                glyph: AntGlyphs.code,
+                tone: PrismTone.info,
+                staggerIndex: _staggerSeq++,
+                staggerDelay: const Duration(milliseconds: 55),
               ),
-              if ('${automationStatus['nodeVersion'] ?? ''}'.isNotEmpty)
-                PrismMetricTile(
-                  label: 'Node 版本',
-                  value: '${automationStatus['nodeVersion']}',
-                  glyph: AntGlyphs.code,
-                  tone: PrismTone.info,
-                ),
-              if ('${automationStatus['playwrightVersion'] ?? ''}'.isNotEmpty)
-                PrismMetricTile(
-                  label: 'Playwright',
-                  value: '${automationStatus['playwrightVersion']}',
-                  glyph: AntGlyphs.bolt,
-                  tone: PrismTone.primary,
-                ),
-            ],
-          ),
+            if ('${automationStatus['playwrightVersion'] ?? ''}'.isNotEmpty)
+              PrismMetricTile(
+                label: 'Playwright',
+                value: '${automationStatus['playwrightVersion']}',
+                glyph: AntGlyphs.bolt,
+                tone: PrismTone.primary,
+                staggerIndex: _staggerSeq++,
+                staggerDelay: const Duration(milliseconds: 55),
+              ),
+          ],
         ),
         const SizedBox(height: 16),
         _groupedCard([
@@ -1377,32 +1359,30 @@ class _SettingsPageState extends State<SettingsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        PrismStaggerIn(
-          index: _staggerSeq++,
-          initialDelay: const Duration(milliseconds: 55),
-          child: Wrap(
-            spacing: 16,
-            runSpacing: 14,
-            children: [
+        PrismMetricGrid(
+          tiles: [
+            PrismMetricTile(
+              label: '服务状态',
+              value: launchReady ? '运行中' : '未启动',
+              glyph: AntGlyphs.api,
+              tone: launchReady ? PrismTone.success : PrismTone.neutral,
+              staggerIndex: _staggerSeq++,
+              staggerDelay: const Duration(milliseconds: 55),
+            ),
+            if (baseUrl.isNotEmpty)
               PrismMetricTile(
-                label: '服务状态',
-                value: launchReady ? '运行中' : '未启动',
-                glyph: AntGlyphs.api,
-                tone: launchReady ? PrismTone.success : PrismTone.neutral,
+                label: '接口地址',
+                value: baseUrl,
+                glyph: AntGlyphs.link,
+                tone: PrismTone.primary,
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: baseUrl));
+                  _message('已复制接口地址');
+                },
+                staggerIndex: _staggerSeq++,
+                staggerDelay: const Duration(milliseconds: 55),
               ),
-              if (baseUrl.isNotEmpty)
-                PrismMetricTile(
-                  label: '接口地址',
-                  value: baseUrl,
-                  glyph: AntGlyphs.link,
-                  tone: PrismTone.primary,
-                  onPressed: () {
-                    Clipboard.setData(ClipboardData(text: baseUrl));
-                    _message('已复制接口地址');
-                  },
-                ),
-            ],
-          ),
+          ],
         ),
         const SizedBox(height: 16),
         _groupedCard([

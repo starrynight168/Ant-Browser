@@ -337,6 +337,7 @@ Future<void> _showPublicApiQuickDialog(
     useRootNavigator: false,
     builder: (context) => StatefulBuilder(
       builder: (context, setDialog) {
+        final colors = prism.Theme.of(context).colorScheme;
         final curl = _buildCurlCommand(
           url: url,
           bodyJson: bodyController.text.trim().isEmpty
@@ -362,38 +363,50 @@ Future<void> _showPublicApiQuickDialog(
                         message: '该脚本尚未启用对外 API，当前显示内部脚本触发地址。可在编辑页开启对外 API。',
                       ),
                     ),
-                  Row(
-                    children: [
-                      const PrismBadge(label: 'POST', tone: PrismTone.primary),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: prism.SelectableText(
-                          url,
-                          style: const TextStyle(
-                            fontFamily: prismMonoFontFamily,
-                            fontSize: 12.5,
+                  prism.Surface(
+                    color: colors.surfaceContainerLow,
+                    shape: prism.AppShape.lg,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        children: [
+                          const PrismBadge(
+                            label: 'POST',
+                            tone: PrismTone.primary,
                           ),
-                        ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: prism.SelectableText(
+                              url,
+                              style: prism.AppTextStyle.footnote
+                                  .of(context)
+                                  .copyWith(fontFamily: prismMonoFontFamily),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          prism.OutlinedButton.icon(
+                            onPressed: () {
+                              Clipboard.setData(ClipboardData(text: url));
+                              showPrismNotice(context, '已复制接口 URL');
+                            },
+                            icon: const PrismGlyph(AntGlyphs.copy, size: 14),
+                            label: const Text('复制 URL'),
+                          ),
+                          const SizedBox(width: 8),
+                          prism.OutlinedButton.icon(
+                            onPressed: () {
+                              Clipboard.setData(ClipboardData(text: curl));
+                              showPrismNotice(context, '已复制 cURL 命令');
+                            },
+                            icon: const PrismGlyph(AntGlyphs.code, size: 14),
+                            label: const Text('复制 cURL'),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
-                      prism.OutlinedButton.icon(
-                        onPressed: () {
-                          Clipboard.setData(ClipboardData(text: url));
-                          showPrismNotice(context, '已复制接口 URL');
-                        },
-                        icon: const PrismGlyph(AntGlyphs.copy, size: 14),
-                        label: const Text('复制 URL'),
-                      ),
-                      const SizedBox(width: 8),
-                      prism.OutlinedButton.icon(
-                        onPressed: () {
-                          Clipboard.setData(ClipboardData(text: curl));
-                          showPrismNotice(context, '已复制 cURL 命令');
-                        },
-                        icon: const PrismGlyph(AntGlyphs.code, size: 14),
-                        label: const Text('复制 cURL'),
-                      ),
-                    ],
+                    ),
                   ),
                   const SizedBox(height: 14),
                   PrismTextField(
@@ -847,13 +860,17 @@ class _AutomationScriptRunModalState extends State<AutomationScriptRunModal> {
                     ),
                     const SizedBox(width: 14),
                     Expanded(
-                      child: PrismSwitchTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('运行前按 Code 码启动'),
-                        value: _startByCodeBeforeRun,
-                        onChanged: _running
-                            ? null
-                            : (v) => setState(() => _startByCodeBeforeRun = v),
+                      child: prism.Surface(
+                        color: colors.surfaceContainerLow,
+                        shape: prism.AppShape.lg,
+                        child: PrismSwitchTile(
+                          title: const Text('运行前按 Code 码启动'),
+                          value: _startByCodeBeforeRun,
+                          onChanged: _running
+                              ? null
+                              : (v) =>
+                                    setState(() => _startByCodeBeforeRun = v),
+                        ),
                       ),
                     ),
                   ],
@@ -1045,10 +1062,11 @@ class _AutomationScriptRunModalState extends State<AutomationScriptRunModal> {
                                     Expanded(
                                       child: prism.SelectableText(
                                         path,
-                                        style: const TextStyle(
-                                          fontFamily: prismMonoFontFamily,
-                                          fontSize: 12,
-                                        ),
+                                        style: prism.AppTextStyle.caption1
+                                            .of(context)
+                                            .copyWith(
+                                              fontFamily: prismMonoFontFamily,
+                                            ),
                                       ),
                                     ),
                                     const SizedBox(width: 8),
@@ -1440,117 +1458,151 @@ class _AutomationPageState extends State<AutomationPage> {
     await showPrismDialog<void>(
       context: context,
       useRootNavigator: false,
-      builder: (context) => PrismDialog(
-        title: Text(scriptTitle),
-        content: SizedBox(
-          width: 720,
-          height: 520,
-          child: ListView(
-            children: [
-              Wrap(
-                spacing: 12,
-                runSpacing: 10,
-                children: [
-                  PrismBadge(
-                    label: success
-                        ? '成功'
-                        : run['status'] == 'running'
-                        ? '运行中'
-                        : '失败',
-                    tone: success
-                        ? PrismTone.success
-                        : run['status'] == 'running'
-                        ? PrismTone.info
-                        : PrismTone.danger,
-                    dot: true,
+      builder: (context) {
+        final colors = prism.Theme.of(context).colorScheme;
+        final isRunning = run['status'] == 'running';
+        final statusTone = success
+            ? PrismTone.success
+            : isRunning
+            ? PrismTone.info
+            : PrismTone.danger;
+        final statusColors = PrismToneColors.of(context, statusTone);
+        return PrismDialog(
+          title: Text(scriptTitle),
+          content: SizedBox(
+            width: 720,
+            height: 520,
+            child: ListView(
+              children: [
+                prism.Surface(
+                  color: colors.surfaceContainerLow,
+                  shape: prism.AppShape.lg,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      children: [
+                        prism.Surface(
+                          color: statusColors.bg,
+                          shape: prism.AppShape.md,
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: PrismGlyph(
+                              success
+                                  ? AntGlyphs.checkCircle
+                                  : isRunning
+                                  ? AntGlyphs.pending
+                                  : AntGlyphs.error,
+                              size: 18,
+                              color: statusColors.fg,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  PrismBadge(
+                                    label: success
+                                        ? '成功'
+                                        : isRunning
+                                        ? '运行中'
+                                        : '失败',
+                                    tone: statusTone,
+                                    dot: true,
+                                  ),
+                                  PrismBadge(
+                                    label:
+                                        '耗时 ${formatDurationMs(run['durationMs'])}',
+                                    glyph: AntGlyphs.schedule,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '开始时间：${formatDateTime(run['startedAt'], returnRawOnInvalid: true)}',
+                                style: prism.AppTextStyle.caption1
+                                    .of(context)
+                                    .copyWith(color: colors.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  PrismBadge(
-                    label: '耗时 ${formatDurationMs(run['durationMs'])}',
-                    glyph: AntGlyphs.schedule,
+                ),
+                if (summary.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  PrismBanner(
+                    tone: PrismTone.info,
+                    title: '详细摘要',
+                    message: summary,
                   ),
                 ],
-              ),
-              const SizedBox(height: 14),
-              Text(
-                '开始时间：${formatDateTime(run['startedAt'], returnRawOnInvalid: true)}',
-                style: prism.AppTextStyle.footnote.of(context),
-              ),
-              if (summary.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                PrismBanner(
-                  tone: PrismTone.info,
-                  title: '详细摘要',
-                  message: summary,
-                ),
-              ],
-              if (errorText.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                PrismBanner(
-                  tone: PrismTone.danger,
-                  title: '错误信息',
-                  message: errorText,
-                ),
-              ],
-              if (resultText.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Text(
-                  '运行结果',
-                  style: prism.AppTextStyle.footnote.of(
-                    context,
-                    emphasized: true,
+                if (errorText.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  PrismBanner(
+                    tone: PrismTone.danger,
+                    title: '错误信息',
+                    message: errorText,
                   ),
-                ),
-                const SizedBox(height: 10),
-                PrismCodeSurface(
-                  code: resultText,
-                  language: 'json',
-                  maxHeight: 220,
-                  showCopy: true,
-                ),
-              ],
-              if (logText.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '执行日志',
-                        style: prism.AppTextStyle.footnote.of(
+                ],
+                if (resultText.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  PrismSectionCard(
+                    title: '运行结果',
+                    glyph: AntGlyphs.code,
+                    padding: const EdgeInsets.all(14),
+                    child: PrismCodeSurface(
+                      code: resultText,
+                      language: 'json',
+                      maxHeight: 220,
+                      showCopy: true,
+                    ),
+                  ),
+                ],
+                if (logText.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  PrismSectionCard(
+                    title: '执行日志',
+                    glyph: AntGlyphs.logs,
+                    padding: const EdgeInsets.all(14),
+                    actions: [
+                      prism.OutlinedButton.icon(
+                        onPressed: () => _showLogViewerDialog(
                           context,
-                          emphasized: true,
+                          title: scriptTitle,
+                          logText: logText,
                         ),
+                        icon: const PrismGlyph(AntGlyphs.logs, size: 14),
+                        label: const Text('独立窗口查看日志'),
                       ),
+                    ],
+                    child: PrismCodeSurface(
+                      code: logText,
+                      language: 'log',
+                      maxHeight: 160,
+                      showCopy: true,
                     ),
-                    const SizedBox(width: 8),
-                    prism.OutlinedButton.icon(
-                      onPressed: () => _showLogViewerDialog(
-                        context,
-                        title: scriptTitle,
-                        logText: logText,
-                      ),
-                      icon: const PrismGlyph(AntGlyphs.logs, size: 14),
-                      label: const Text('独立窗口查看日志'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                PrismCodeSurface(
-                  code: logText,
-                  language: 'log',
-                  maxHeight: 160,
-                  showCopy: true,
-                ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
-        actions: [
-          prism.TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('关闭'),
-          ),
-        ],
-      ),
+          actions: [
+            prism.TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('关闭'),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -1713,14 +1765,21 @@ class _AutomationPageState extends State<AutomationPage> {
                                       onTap: () => setDialog(
                                         () => expandedId = expanded ? '' : id,
                                       ),
-                                      leading: PrismGlyph(
-                                        success
-                                            ? AntGlyphs.checkCircle
-                                            : isRunning
-                                            ? AntGlyphs.pending
-                                            : AntGlyphs.error,
-                                        size: 18,
-                                        color: statusColors.fg,
+                                      leading: prism.Surface(
+                                        color: statusColors.bg,
+                                        shape: prism.AppShape.md,
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(6),
+                                          child: PrismGlyph(
+                                            success
+                                                ? AntGlyphs.checkCircle
+                                                : isRunning
+                                                ? AntGlyphs.pending
+                                                : AntGlyphs.error,
+                                            size: 16,
+                                            color: statusColors.fg,
+                                          ),
+                                        ),
                                       ),
                                       title: Row(
                                         children: [
@@ -1763,9 +1822,15 @@ class _AutomationPageState extends State<AutomationPage> {
                                         ].join('\n'),
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
+                                        style: prism.AppTextStyle.caption1
+                                            .of(context)
+                                            .copyWith(
+                                              color: colors.onSurfaceVariant,
+                                            ),
                                       ),
                                       isThreeLine:
-                                          summary.isNotEmpty || errorMsg.isNotEmpty,
+                                          summary.isNotEmpty ||
+                                          errorMsg.isNotEmpty,
                                       trailing: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         crossAxisAlignment:
@@ -1773,12 +1838,13 @@ class _AutomationPageState extends State<AutomationPage> {
                                         children: [
                                           if (logText.isNotEmpty) ...[
                                             prism.OutlinedButton.icon(
-                                              onPressed: () => _showLogViewerDialog(
-                                                context,
-                                                title:
-                                                    '${run['scriptName'] ?? run['scriptId'] ?? ''}',
-                                                logText: logText,
-                                              ),
+                                              onPressed: () =>
+                                                  _showLogViewerDialog(
+                                                    context,
+                                                    title:
+                                                        '${run['scriptName'] ?? run['scriptId'] ?? ''}',
+                                                    logText: logText,
+                                                  ),
                                               icon: const PrismGlyph(
                                                 AntGlyphs.logs,
                                                 size: 14,
@@ -1805,49 +1871,54 @@ class _AutomationPageState extends State<AutomationPage> {
                                           16,
                                           14,
                                         ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          children: [
-                                            const prism.Divider(height: 1),
-                                            const SizedBox(height: 12),
-                                            Wrap(
-                                              spacing: 12,
-                                              runSpacing: 10,
+                                        child: prism.Surface(
+                                          color: colors.surfaceContainerLow,
+                                          shape: prism.AppShape.lg,
+                                          child: Padding(
+                                            padding: const EdgeInsets.all(12),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
                                               children: [
-                                                PrismBadge(
-                                                  label:
-                                                      '类型：${run['scriptType'] ?? '-'}',
-                                                  tone: PrismTone.info,
+                                                Wrap(
+                                                  spacing: 12,
+                                                  runSpacing: 10,
+                                                  children: [
+                                                    PrismBadge(
+                                                      label:
+                                                          '类型：${run['scriptType'] ?? '-'}',
+                                                      tone: PrismTone.info,
+                                                    ),
+                                                  ],
                                                 ),
+                                                if (summary.isNotEmpty) ...[
+                                                  const SizedBox(height: 12),
+                                                  PrismBanner(
+                                                    tone: PrismTone.info,
+                                                    title: '详细摘要',
+                                                    message: summary,
+                                                  ),
+                                                ],
+                                                if (errorMsg.isNotEmpty) ...[
+                                                  const SizedBox(height: 12),
+                                                  PrismBanner(
+                                                    tone: PrismTone.danger,
+                                                    title: '错误信息',
+                                                    message: errorMsg,
+                                                  ),
+                                                ],
+                                                if (resultText.isNotEmpty) ...[
+                                                  const SizedBox(height: 12),
+                                                  PrismCodeSurface(
+                                                    code: resultText,
+                                                    language: 'json',
+                                                    maxHeight: 160,
+                                                    showCopy: true,
+                                                  ),
+                                                ],
                                               ],
                                             ),
-                                            if (summary.isNotEmpty) ...[
-                                              const SizedBox(height: 12),
-                                              PrismBanner(
-                                                tone: PrismTone.info,
-                                                title: '详细摘要',
-                                                message: summary,
-                                              ),
-                                            ],
-                                            if (errorMsg.isNotEmpty) ...[
-                                              const SizedBox(height: 12),
-                                              PrismBanner(
-                                                tone: PrismTone.danger,
-                                                title: '错误信息',
-                                                message: errorMsg,
-                                              ),
-                                            ],
-                                            if (resultText.isNotEmpty) ...[
-                                              const SizedBox(height: 12),
-                                              PrismCodeSurface(
-                                                code: resultText,
-                                                language: 'json',
-                                                maxHeight: 160,
-                                                showCopy: true,
-                                              ),
-                                            ],
-                                          ],
+                                          ),
                                         ),
                                       ),
                                   ],
@@ -3858,10 +3929,9 @@ class _AutomationScriptDetailPageState
               controller: _script,
               minLines: 12,
               maxLines: 30,
-              style: const TextStyle(
-                fontFamily: prismMonoFontFamily,
-                fontSize: 12.5,
-              ),
+              style: prism.AppTextStyle.footnote
+                  .of(context)
+                  .copyWith(fontFamily: prismMonoFontFamily),
             ),
           ),
         const SizedBox(height: 18),
@@ -3873,21 +3943,24 @@ class _AutomationScriptDetailPageState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              PrismSwitchTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('启用对外 API'),
-                value: _apiEnabled,
-                onChanged: _busy.isEmpty
-                    ? (value) => setState(() {
-                        _apiEnabled = value;
-                        if (value && _apiPath.text.trim().isEmpty) {
-                          _apiPath.text = _recommendedApiPath(
-                            _name.text,
-                            '${_record?['id'] ?? ''}',
-                          );
-                        }
-                      })
-                    : null,
+              prism.Surface(
+                color: colors.surfaceContainerLow,
+                shape: prism.AppShape.lg,
+                child: PrismSwitchTile(
+                  title: const Text('启用对外 API'),
+                  value: _apiEnabled,
+                  onChanged: _busy.isEmpty
+                      ? (value) => setState(() {
+                          _apiEnabled = value;
+                          if (value && _apiPath.text.trim().isEmpty) {
+                            _apiPath.text = _recommendedApiPath(
+                              _name.text,
+                              '${_record?['id'] ?? ''}',
+                            );
+                          }
+                        })
+                      : null,
+                ),
               ),
               if (_apiEnabled) ...[
                 const SizedBox(height: 14),
@@ -3909,10 +3982,9 @@ class _AutomationScriptDetailPageState
                             Expanded(
                               child: prism.SelectableText(
                                 _fullPublicApiUrl(),
-                                style: const TextStyle(
-                                  fontFamily: prismMonoFontFamily,
-                                  fontSize: 12.5,
-                                ),
+                                style: prism.AppTextStyle.footnote
+                                    .of(context)
+                                    .copyWith(fontFamily: prismMonoFontFamily),
                               ),
                             ),
                           ],

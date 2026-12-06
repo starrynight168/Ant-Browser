@@ -978,30 +978,43 @@ class _BackupPageState extends State<BackupPage>
                       ),
                       const SizedBox(height: 16),
                     ],
-                    PrismSwitchTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('启用每日自动备份到 OpenList'),
-                      subtitle: const Text('如果触发时仍有浏览器实例运行，将自动跳过本次任务。'),
-                      value: enabled,
-                      onChanged: saving
-                          ? null
-                          : (value) => setDialog(() => enabled = value),
-                    ),
-                    const SizedBox(height: 12),
-                    PrismTextField(
-                      controller: timeController,
-                      enabled: !saving,
-                      keyboardType: TextInputType.datetime,
-                      decoration: PrismInputDecoration(
-                        labelText: '每日执行时间（24 小时制 HH:mm）',
-                        hintText: '例如 03:00',
-                        errorText: timeError.isEmpty ? null : timeError,
+                    prism.Surface(
+                      color: colors.surfaceContainerLow,
+                      shape: prism.AppShape.lg,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          PrismSwitchTile(
+                            title: const Text('启用每日自动备份到 OpenList'),
+                            subtitle: const Text(
+                              '如果触发时仍有浏览器实例运行，将自动跳过本次任务。',
+                            ),
+                            value: enabled,
+                            onChanged: saving
+                                ? null
+                                : (value) => setDialog(() => enabled = value),
+                          ),
+                          const prism.Divider(height: 1),
+                          Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: PrismTextField(
+                              controller: timeController,
+                              enabled: !saving,
+                              keyboardType: TextInputType.datetime,
+                              decoration: PrismInputDecoration(
+                                labelText: '每日执行时间（24 小时制 HH:mm）',
+                                hintText: '例如 03:00',
+                                errorText: timeError.isEmpty ? null : timeError,
+                              ),
+                              onChanged: (_) {
+                                if (timeError.isNotEmpty) {
+                                  setDialog(() => timeError = '');
+                                }
+                              },
+                            ),
+                          ),
+                        ],
                       ),
-                      onChanged: (_) {
-                        if (timeError.isNotEmpty) {
-                          setDialog(() => timeError = '');
-                        }
-                      },
                     ),
                     const SizedBox(height: 16),
                     prism.Surface(
@@ -1276,6 +1289,7 @@ class _BackupPageState extends State<BackupPage>
                 return sortOrder == 'createdAtAsc' ? comparison : -comparison;
               });
 
+          final colors = prism.Theme.of(context).colorScheme;
           return PrismDialog(
             title: const Text('选择要备份的实例'),
             content: SizedBox(
@@ -1289,27 +1303,6 @@ class _BackupPageState extends State<BackupPage>
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        PrismCheckboxTile(
-                          value: allSelected,
-                          title: const Text('全选未运行实例'),
-                          subtitle: Text('已选 ${selected.length} 个'),
-                          onChanged: selectable.isEmpty
-                              ? null
-                              : (checked) => setDialog(() {
-                                  if (checked == true) {
-                                    selected
-                                      ..clear()
-                                      ..addAll(
-                                        selectable.map(
-                                          (profile) =>
-                                              '${profile['profileId']}',
-                                        ),
-                                      );
-                                  } else {
-                                    selected.clear();
-                                  }
-                                }),
-                        ),
                         Row(
                           children: [
                             Expanded(
@@ -1357,39 +1350,130 @@ class _BackupPageState extends State<BackupPage>
                         ),
                         const SizedBox(height: 12),
                         Expanded(
-                          child: visible.isEmpty
-                              ? const PrismEmptyState(
-                                  title: '没有匹配的实例',
-                                  glyph: AntGlyphs.search,
-                                )
-                              : ListView.builder(
-                                  itemCount: visible.length,
-                                  itemBuilder: (context, index) {
-                                    final profile = visible[index];
-                                    final id = '${profile['profileId'] ?? ''}';
-                                    final running = profile['running'] == true;
-                                    return PrismCheckboxTile(
-                                      value: selected.contains(id),
-                                      title: Text(
-                                        '${profile['profileName'] ?? id}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                          child: prism.Surface(
+                            color: colors.surfaceContainerLow,
+                            shape: prism.AppShape.lg,
+                            clipBehavior: Clip.antiAlias,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                PrismListTile(
+                                  title: Row(
+                                    children: [
+                                      const Text('全选未运行实例'),
+                                      const SizedBox(width: 8),
+                                      PrismBadge(
+                                        label: '已选 ${selected.length} 个',
+                                        tone: PrismTone.primary,
                                       ),
-                                      subtitle: running
-                                          ? const Text('运行中，不能备份')
-                                          : null,
-                                      onChanged: running
-                                          ? null
-                                          : (checked) => setDialog(() {
-                                              if (checked == true) {
-                                                selected.add(id);
-                                              } else {
-                                                selected.remove(id);
-                                              }
-                                            }),
-                                    );
-                                  },
+                                    ],
+                                  ),
+                                  trailing: prism.Checkbox(
+                                    value: allSelected,
+                                    onChanged: selectable.isEmpty
+                                        ? null
+                                        : (checked) => setDialog(() {
+                                            if (checked == true) {
+                                              selected
+                                                ..clear()
+                                                ..addAll(
+                                                  selectable.map(
+                                                    (profile) =>
+                                                        '${profile['profileId']}',
+                                                  ),
+                                                );
+                                            } else {
+                                              selected.clear();
+                                            }
+                                          }),
+                                  ),
+                                  onTap: selectable.isEmpty
+                                      ? null
+                                      : () => setDialog(() {
+                                          if (!allSelected) {
+                                            selected
+                                              ..clear()
+                                              ..addAll(
+                                                selectable.map(
+                                                  (profile) =>
+                                                      '${profile['profileId']}',
+                                                ),
+                                              );
+                                          } else {
+                                            selected.clear();
+                                          }
+                                        }),
                                 ),
+                                const prism.Divider(height: 1),
+                                Expanded(
+                                  child: visible.isEmpty
+                                      ? const PrismEmptyState(
+                                          title: '没有匹配的实例',
+                                          glyph: AntGlyphs.search,
+                                        )
+                                      : ListView.separated(
+                                          itemCount: visible.length,
+                                          separatorBuilder: (_, __) =>
+                                              const prism.Divider(height: 1),
+                                          itemBuilder: (context, index) {
+                                            final profile = visible[index];
+                                            final id =
+                                                '${profile['profileId'] ?? ''}';
+                                            final running =
+                                                profile['running'] == true;
+                                            final checked =
+                                                selected.contains(id);
+                                            return PrismListTile(
+                                              title: Row(
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      '${profile['profileName'] ?? id}',
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                    ),
+                                                  ),
+                                                  if (running) ...[
+                                                    const SizedBox(width: 8),
+                                                    const PrismBadge(
+                                                      label: '运行中',
+                                                      tone: PrismTone.danger,
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                              subtitle: running
+                                                  ? const Text('运行中，不能备份')
+                                                  : null,
+                                              trailing: prism.Checkbox(
+                                                value: checked,
+                                                onChanged: running
+                                                    ? null
+                                                    : (next) => setDialog(() {
+                                                        if (next == true) {
+                                                          selected.add(id);
+                                                        } else {
+                                                          selected.remove(id);
+                                                        }
+                                                      }),
+                                              ),
+                                              onTap: running
+                                                  ? null
+                                                  : () => setDialog(() {
+                                                      if (!checked) {
+                                                        selected.add(id);
+                                                      } else {
+                                                        selected.remove(id);
+                                                      }
+                                                    }),
+                                            );
+                                          },
+                                        ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -1518,53 +1602,139 @@ class _BackupPageState extends State<BackupPage>
       context: context,
       useRootNavigator: false,
       builder: (context) => StatefulBuilder(
-        builder: (context, setDialog) => PrismDialog(
-          title: const Text('选择备份位置'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              PrismCheckboxTile(
-                value: selected.contains('local'),
-                title: const Text('本地 ZIP'),
-                onChanged: (checked) => setDialog(() {
-                  checked == true
-                      ? selected.add('local')
-                      : selected.remove('local');
-                }),
+        builder: (context, setDialog) {
+          final colors = prism.Theme.of(context).colorScheme;
+          final primaryTone = PrismToneColors.of(context, PrismTone.primary);
+          final infoTone = PrismToneColors.of(context, PrismTone.info);
+          final neutralTone = PrismToneColors.of(context, PrismTone.neutral);
+          void toggle(String key, bool? checked) {
+            setDialog(() {
+              if (checked == true) {
+                selected.add(key);
+              } else {
+                selected.remove(key);
+              }
+            });
+          }
+
+          return PrismDialog(
+            title: const Text('选择备份位置'),
+            content: SizedBox(
+              width: 440,
+              child: prism.Surface(
+                color: colors.surfaceContainerLow,
+                shape: prism.AppShape.lg,
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PrismListTile(
+                      leading: prism.Surface(
+                        color: primaryTone.bg,
+                        shape: prism.AppShape.md,
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: PrismGlyph(
+                            AntGlyphs.archive,
+                            size: 18,
+                            color: primaryTone.fg,
+                          ),
+                        ),
+                      ),
+                      title: const Text('本地 ZIP'),
+                      trailing: prism.Checkbox(
+                        value: selected.contains('local'),
+                        onChanged: (checked) => toggle('local', checked),
+                      ),
+                      onTap: () => toggle('local', !selected.contains('local')),
+                    ),
+                    const prism.Divider(height: 1),
+                    PrismListTile(
+                      leading: prism.Surface(
+                        color: _openListConfigured
+                            ? infoTone.bg
+                            : neutralTone.bg,
+                        shape: prism.AppShape.md,
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: PrismGlyph(
+                            AntGlyphs.cloud,
+                            size: 18,
+                            color: _openListConfigured
+                                ? infoTone.fg
+                                : neutralTone.fg,
+                          ),
+                        ),
+                      ),
+                      title: Row(
+                        children: [
+                          const Text('OpenList'),
+                          const SizedBox(width: 8),
+                          PrismBadge(
+                            label: _openListConfigured ? '已配置' : '未配置',
+                            tone: _openListConfigured
+                                ? PrismTone.success
+                                : PrismTone.neutral,
+                          ),
+                        ],
+                      ),
+                      trailing: prism.Checkbox(
+                        value: selected.contains('openlist'),
+                        onChanged: (checked) => toggle('openlist', checked),
+                      ),
+                      onTap: () =>
+                          toggle('openlist', !selected.contains('openlist')),
+                    ),
+                    const prism.Divider(height: 1),
+                    PrismListTile(
+                      leading: prism.Surface(
+                        color: _s3Configured ? infoTone.bg : neutralTone.bg,
+                        shape: prism.AppShape.md,
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: PrismGlyph(
+                            AntGlyphs.cloudUpload,
+                            size: 18,
+                            color: _s3Configured ? infoTone.fg : neutralTone.fg,
+                          ),
+                        ),
+                      ),
+                      title: Row(
+                        children: [
+                          const Text('S3'),
+                          const SizedBox(width: 8),
+                          PrismBadge(
+                            label: _s3Configured ? '已配置' : '未配置',
+                            tone: _s3Configured
+                                ? PrismTone.success
+                                : PrismTone.neutral,
+                          ),
+                        ],
+                      ),
+                      trailing: prism.Checkbox(
+                        value: selected.contains('s3'),
+                        onChanged: (checked) => toggle('s3', checked),
+                      ),
+                      onTap: () => toggle('s3', !selected.contains('s3')),
+                    ),
+                  ],
+                ),
               ),
-              PrismCheckboxTile(
-                value: selected.contains('openlist'),
-                title: const Text('OpenList'),
-                subtitle: _openListConfigured ? null : const Text('未配置'),
-                onChanged: (checked) => setDialog(() {
-                  checked == true
-                      ? selected.add('openlist')
-                      : selected.remove('openlist');
-                }),
+            ),
+            actions: [
+              prism.TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('取消'),
               ),
-              PrismCheckboxTile(
-                value: selected.contains('s3'),
-                title: const Text('S3'),
-                subtitle: _s3Configured ? null : const Text('未配置'),
-                onChanged: (checked) => setDialog(() {
-                  checked == true ? selected.add('s3') : selected.remove('s3');
-                }),
+              prism.FilledButton(
+                onPressed: selected.isEmpty
+                    ? null
+                    : () => Navigator.pop(context, selected),
+                child: const Text('继续'),
               ),
             ],
-          ),
-          actions: [
-            prism.TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('取消'),
-            ),
-            prism.FilledButton(
-              onPressed: selected.isEmpty
-                  ? null
-                  : () => Navigator.pop(context, selected),
-              child: const Text('继续'),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
     return destinations;
@@ -1575,24 +1745,130 @@ class _BackupPageState extends State<BackupPage>
     final scope = await showPrismDialog<bool>(
       context: context,
       useRootNavigator: false,
-      builder: (context) => PrismDialog(
-        title: const Text('选择备份范围'),
-        content: const Text('全量备份保存应用配置；实例备份保存选中的浏览器实例数据。'),
-        actions: [
-          prism.TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
+      builder: (context) {
+        final colors = prism.Theme.of(context).colorScheme;
+        final primaryTone = PrismToneColors.of(context, PrismTone.primary);
+        final infoTone = PrismToneColors.of(context, PrismTone.info);
+        return PrismDialog(
+          title: const Text('选择备份范围'),
+          content: SizedBox(
+            width: 480,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PrismHoverCard(
+                  radius: prism.AppCorner.lg,
+                  lift: true,
+                  padding: const EdgeInsets.all(14),
+                  onPressed: () => Navigator.pop(context, false),
+                  child: Row(
+                    children: [
+                      prism.Surface(
+                        color: primaryTone.bg,
+                        shape: prism.AppShape.md,
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: PrismGlyph(
+                            AntGlyphs.archive,
+                            size: 20,
+                            color: primaryTone.fg,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '全量备份',
+                              style: prism.AppTextStyle.subheadline.of(
+                                context,
+                                emphasized: true,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '保存应用配置、代理池、插件与全部托管数据。',
+                              style: prism.AppTextStyle.caption1
+                                  .of(context)
+                                  .copyWith(color: colors.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      PrismGlyph(
+                        AntGlyphs.chevronForward,
+                        size: 16,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                PrismHoverCard(
+                  radius: prism.AppCorner.lg,
+                  lift: true,
+                  padding: const EdgeInsets.all(14),
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Row(
+                    children: [
+                      prism.Surface(
+                        color: infoTone.bg,
+                        shape: prism.AppShape.md,
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: PrismGlyph(
+                            AntGlyphs.browser,
+                            size: 20,
+                            color: infoTone.fg,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '选择实例备份',
+                              style: prism.AppTextStyle.subheadline.of(
+                                context,
+                                emphasized: true,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '仅导出选中的浏览器实例配置、扩展与可选登录态。',
+                              style: prism.AppTextStyle.caption1
+                                  .of(context)
+                                  .copyWith(color: colors.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      PrismGlyph(
+                        AntGlyphs.chevronForward,
+                        size: 16,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-          prism.OutlinedButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('全量备份'),
-          ),
-          prism.FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('选择实例'),
-          ),
-        ],
-      ),
+          actions: [
+            prism.TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消'),
+            ),
+          ],
+        );
+      },
     );
     if (!mounted || scope == null) return;
     final destinations = fixedDestinations ?? await _selectDestinations();
@@ -1740,11 +2016,12 @@ class _BackupPageState extends State<BackupPage>
                   padding: const EdgeInsets.symmetric(vertical: 1.5),
                   child: Text(
                     _progressLogs[_progressLogs.length - 1 - index],
-                    style: TextStyle(
-                      fontFamily: prismMonoFontFamily,
-                      fontSize: 11.5,
-                      color: colors.onSurfaceVariant,
-                    ),
+                    style: prism.AppTextStyle.caption2
+                        .of(context)
+                        .copyWith(
+                          fontFamily: prismMonoFontFamily,
+                          color: colors.onSurfaceVariant,
+                        ),
                   ),
                 ),
               ),
@@ -1809,127 +2086,172 @@ class _BackupPageState extends State<BackupPage>
     final metadataError = (backup['metadataError'] ?? '').toString().trim();
     final restoreBlocked = metadataOrphan || metadataUnavailable;
 
-    return PrismCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final leadingTone = PrismToneColors.of(
+      context,
+      restoreBlocked
+          ? (metadataOrphan ? PrismTone.danger : PrismTone.warning)
+          : isLocal
+          ? PrismTone.primary
+          : PrismTone.info,
+    );
+    final leadingGlyph = switch (channel) {
+      'openlist' => AntGlyphs.cloud,
+      's3' => AntGlyphs.cloudUpload,
+      _ => AntGlyphs.archive,
+    };
+
+    return PrismHoverGlow(
+      radius: prism.AppCorner.lg,
+      child: prism.Surface(
+        color: colors.surfaceContainerLow,
+        shape: prism.AppShape.lg,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 10,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  prism.Surface(
+                    color: leadingTone.bg,
+                    shape: prism.AppShape.md,
+                    child: Padding(
+                      padding: const EdgeInsets.all(9),
+                      child: PrismGlyph(
+                        leadingGlyph,
+                        size: 18,
+                        color: leadingTone.fg,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: prism.AppTextStyle.subheadline.of(
-                            context,
-                            emphasized: true,
-                          ),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 10,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: prism.AppTextStyle.subheadline.of(
+                                context,
+                                emphasized: true,
+                              ),
+                            ),
+                            PrismBadge(label: badgeLabel, tone: badgeTone),
+                            if ((backup['size'] as num?) != null)
+                              PrismBadge(
+                                label: sizeText,
+                                tone: PrismTone.neutral,
+                              ),
+                          ],
                         ),
-                        PrismBadge(label: badgeLabel, tone: badgeTone),
-                        if ((backup['size'] as num?) != null)
-                          PrismBadge(label: sizeText, tone: PrismTone.neutral),
+                        const SizedBox(height: 8),
+                        Text(
+                          modifiedAt.isEmpty ? '时间未知' : modifiedAt,
+                          style: prism.AppTextStyle.caption1
+                              .of(context)
+                              .copyWith(color: colors.onSurfaceVariant),
+                        ),
+                        if (location.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          prism.SelectableText(
+                            '位置：$location',
+                            style: prism.AppTextStyle.caption1
+                                .of(context)
+                                .copyWith(color: colors.onSurfaceVariant),
+                          ),
+                        ],
+                        if (profileCount > 0 || profileNames.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            profileNames.isNotEmpty
+                                ? '包含 ${profileCount > 0 ? profileCount : profileNames.length} 个实例：${profileNames.take(5).join('、')}${profileNames.length > 5 ? ' 等' : ''}'
+                                : '包含 $profileCount 个实例',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: prism.AppTextStyle.caption1
+                                .of(context)
+                                .copyWith(color: colors.onSurfaceVariant),
+                          ),
+                        ],
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      modifiedAt.isEmpty ? '时间未知' : modifiedAt,
-                      style: prism.AppTextStyle.caption1
-                          .of(context)
-                          .copyWith(color: colors.onSurfaceVariant),
-                    ),
-                    if (location.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      prism.SelectableText('位置：$location'),
-                    ],
-                    if (profileCount > 0 || profileNames.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        profileNames.isNotEmpty
-                            ? '包含 ${profileCount > 0 ? profileCount : profileNames.length} 个实例：${profileNames.take(5).join('、')}${profileNames.length > 5 ? ' 等' : ''}'
-                            : '包含 $profileCount 个实例',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: prism.AppTextStyle.caption1
-                            .of(context)
-                            .copyWith(color: colors.onSurfaceVariant),
+                  ),
+                  const SizedBox(width: 14),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (openListLocation != null)
+                        prism.IconButton(
+                          tooltip: '在浏览器打开 OpenList 位置',
+                          onPressed: () =>
+                              AppBridge.openExternal(openListLocation.toString()),
+                          icon: const PrismGlyph(AntGlyphs.openInNew, size: 18),
+                        ),
+                      if (isLocal)
+                        prism.IconButton(
+                          tooltip: '打开文件位置',
+                          onPressed: path.isEmpty
+                              ? null
+                              : () => _run(
+                                  'open',
+                                  () => AppBridge.call('OpenBackupPath', [path]),
+                                ),
+                          icon: const PrismGlyph(AntGlyphs.folder, size: 18),
+                        )
+                      else
+                        prism.OutlinedButton.icon(
+                          onPressed: _busy.isEmpty
+                              ? () => _downloadRemote(channel, name)
+                              : null,
+                          icon: const PrismGlyph(AntGlyphs.download, size: 15),
+                          label: const Text('下载到本地'),
+                        ),
+                      prism.FilledButton.icon(
+                        onPressed: (_busy.isEmpty && !restoreBlocked)
+                            ? () => isLocal
+                                  ? _restoreLocal(backup)
+                                  : _restoreRemote(channel, name)
+                            : null,
+                        icon: const PrismGlyph(AntGlyphs.restore, size: 15),
+                        label: const Text('合并恢复'),
+                      ),
+                      prism.IconButton(
+                        tooltip: '删除备份',
+                        onPressed: _busy.isEmpty &&
+                                _backupOperationId == null &&
+                                name.isNotEmpty
+                            ? () => _deleteBackup(channel, backup)
+                            : null,
+                        icon: const PrismGlyph(AntGlyphs.delete, size: 18),
                       ),
                     ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 14),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (openListLocation != null)
-                    prism.IconButton(
-                      tooltip: '在浏览器打开 OpenList 位置',
-                      onPressed: () => AppBridge.openExternal(openListLocation.toString()),
-                      icon: const PrismGlyph(AntGlyphs.openInNew, size: 18),
-                    ),
-                  if (isLocal)
-                    prism.IconButton(
-                      tooltip: '打开文件位置',
-                      onPressed: path.isEmpty
-                          ? null
-                          : () => _run(
-                              'open',
-                              () => AppBridge.call('OpenBackupPath', [path]),
-                            ),
-                      icon: const PrismGlyph(AntGlyphs.folder, size: 18),
-                    )
-                  else
-                    prism.OutlinedButton.icon(
-                      onPressed: _busy.isEmpty
-                          ? () => _downloadRemote(channel, name)
-                          : null,
-                      icon: const PrismGlyph(AntGlyphs.download, size: 15),
-                      label: const Text('下载到本地'),
-                    ),
-                  prism.FilledButton.icon(
-                    onPressed: (_busy.isEmpty && !restoreBlocked)
-                        ? () => isLocal
-                              ? _restoreLocal(backup)
-                              : _restoreRemote(channel, name)
-                        : null,
-                    icon: const PrismGlyph(AntGlyphs.restore, size: 15),
-                    label: const Text('合并恢复'),
-                  ),
-                  prism.IconButton(
-                    tooltip: '删除备份',
-                    onPressed: _busy.isEmpty && _backupOperationId == null && name.isNotEmpty
-                        ? () => _deleteBackup(channel, backup)
-                        : null,
-                    icon: const PrismGlyph(AntGlyphs.delete, size: 18),
                   ),
                 ],
               ),
+              if (restoreBlocked) ...[
+                const SizedBox(height: 12),
+                PrismBanner(
+                  tone: metadataOrphan ? PrismTone.danger : PrismTone.warning,
+                  message: metadataOrphan
+                      ? '仅找到元数据文件，对应的备份包已缺失，无法恢复。'
+                      : (metadataError.isNotEmpty
+                            ? '备份元数据不可用（$metadataError），已阻止恢复。'
+                            : '备份包信息不可用或已损坏，已阻止恢复。'),
+                ),
+              ],
             ],
           ),
-          if (restoreBlocked) ...[
-            const SizedBox(height: 12),
-            PrismBanner(
-              tone: metadataOrphan ? PrismTone.danger : PrismTone.warning,
-              message: metadataOrphan
-                  ? '仅找到元数据文件，对应的备份包已缺失，无法恢复。'
-                  : (metadataError.isNotEmpty
-                        ? '备份元数据不可用（$metadataError），已阻止恢复。'
-                        : '备份包信息不可用或已损坏，已阻止恢复。'),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -2098,10 +2420,22 @@ class _BackupPageState extends State<BackupPage>
 
   Widget _buildToolbar(BuildContext context) {
     final colors = prism.Theme.of(context).colorScheme;
+    final primaryTone = PrismToneColors.of(context, PrismTone.primary);
     final directoryInfo = Row(
       children: [
-        PrismGlyph(AntGlyphs.folder, size: 17, color: colors.primary),
-        const SizedBox(width: 8),
+        prism.Surface(
+          color: primaryTone.bg,
+          shape: prism.AppShape.md,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: PrismGlyph(
+              AntGlyphs.folder,
+              size: 17,
+              color: primaryTone.fg,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2178,6 +2512,7 @@ class _BackupPageState extends State<BackupPage>
       staggerIndex: 4,
       staggerDelay: const Duration(milliseconds: 45),
       radius: prism.AppCorner.xl,
+      lift: true,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -2715,76 +3050,162 @@ class _OpenListConfigPageState extends State<OpenListConfigPage>
           ),
         ),
         const SizedBox(height: 18),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '远程备份文件',
-                style: prism.AppTextStyle.headline.of(context),
-              ),
-            ),
-            prism.IconButton(
-              tooltip: '刷新列表',
-              onPressed: _busy.isEmpty && !_loadingFiles ? _refreshFiles : null,
-              icon: const PrismGlyph(AntGlyphs.refresh, size: 18),
-            ),
-            const SizedBox(width: 12),
-            PrismHoverMotion(
-              enabled: _busy.isEmpty,
-              child: prism.FilledButton.icon(
-                onPressed: _busy.isEmpty ? () => _action('upload') : null,
-                icon: const PrismGlyph(AntGlyphs.cloudUpload, size: 16),
-                label: Text(_busy == 'upload' ? '保存中…' : '创建并上传备份'),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        if (_loadingFiles)
-          const Center(child: PrismProgressIndicator())
-        else if (_filesError case final error?)
-          PrismEmptyState(
-            title: '读取远程备份失败',
-            subtitle: error,
-            glyph: AntGlyphs.cloudOff,
-          )
-        else if (_files.isEmpty)
-          const PrismEmptyState(title: '没有找到远程备份', glyph: AntGlyphs.cloud),
-        for (final file in _files)
-          PrismCard(
-            margin: const EdgeInsets.only(bottom: 14),
-            child: PrismListTile(
-              title: Text(
-                (file['name'] ?? '').toString(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(
-                '${formatByteSize(file['size'], fallback: '0 B')} · ${formatDateTime(file['modifiedAt'], fallback: '', returnRawOnInvalid: true)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: Wrap(
-                spacing: 12,
-                crossAxisAlignment: WrapCrossAlignment.center,
+        Builder(
+          builder: (context) {
+            final colors = prism.Theme.of(context).colorScheme;
+            final infoTone = PrismToneColors.of(context, PrismTone.info);
+            return PrismHoverCard(
+              staggerIndex: 1,
+              staggerDelay: const Duration(milliseconds: 45),
+              radius: prism.AppCorner.xl,
+              lift: true,
+              padding: EdgeInsets.zero,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  prism.IconButton(
-                    tooltip: '下载到本地',
-                    onPressed: _busy.isEmpty
-                        ? () => _download((file['name'] ?? '').toString())
-                        : null,
-                    icon: const PrismGlyph(AntGlyphs.download, size: 18),
+                  prism.InfoHeader(
+                    info: const prism.Info(
+                      label: '远程备份文件',
+                      glyph: AntGlyphs.cloud,
+                    ),
+                    actions: [
+                      PrismBadge(
+                        label: '${_files.length} 个',
+                        tone: _files.isEmpty
+                            ? PrismTone.neutral
+                            : PrismTone.info,
+                      ),
+                      prism.IconButton(
+                        tooltip: '刷新列表',
+                        onPressed: _busy.isEmpty && !_loadingFiles
+                            ? _refreshFiles
+                            : null,
+                        icon: const PrismGlyph(AntGlyphs.refresh, size: 18),
+                      ),
+                      PrismHoverMotion(
+                        enabled: _busy.isEmpty,
+                        child: prism.FilledButton.icon(
+                          onPressed: _busy.isEmpty
+                              ? () => _action('upload')
+                              : null,
+                          icon: const PrismGlyph(
+                            AntGlyphs.cloudUpload,
+                            size: 16,
+                          ),
+                          label: Text(_busy == 'upload' ? '保存中…' : '创建并上传备份'),
+                        ),
+                      ),
+                    ],
+                    padding: const EdgeInsets.fromLTRB(16, 12, 14, 10),
                   ),
-                  prism.TextButton(
-                    onPressed: _busy.isEmpty
-                        ? () => _restore((file['name'] ?? '').toString())
-                        : null,
-                    child: const Text('合并恢复'),
+                  const prism.Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: _loadingFiles
+                        ? const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 24),
+                            child: Center(child: PrismProgressIndicator()),
+                          )
+                        : _filesError != null
+                        ? PrismEmptyState(
+                            title: '读取远程备份失败',
+                            subtitle: _filesError,
+                            glyph: AntGlyphs.cloudOff,
+                          )
+                        : _files.isEmpty
+                        ? const PrismEmptyState(
+                            title: '没有找到远程备份',
+                            glyph: AntGlyphs.cloud,
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 0; i < _files.length; i++) ...[
+                                if (i > 0) const SizedBox(height: 10),
+                                prism.Surface(
+                                  color: colors.surfaceContainerLow,
+                                  shape: prism.AppShape.lg,
+                                  child: PrismListTile(
+                                    leading: prism.Surface(
+                                      color: infoTone.bg,
+                                      shape: prism.AppShape.md,
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(8),
+                                        child: PrismGlyph(
+                                          AntGlyphs.cloud,
+                                          size: 18,
+                                          color: infoTone.fg,
+                                        ),
+                                      ),
+                                    ),
+                                    title: Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            (_files[i]['name'] ?? '').toString(),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        PrismBadge(
+                                          label: formatByteSize(
+                                            _files[i]['size'],
+                                            fallback: '0 B',
+                                          ),
+                                          tone: PrismTone.neutral,
+                                        ),
+                                      ],
+                                    ),
+                                    subtitle: Text(
+                                      formatDateTime(
+                                        _files[i]['modifiedAt'],
+                                        fallback: '时间未知',
+                                        returnRawOnInvalid: true,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    trailing: Wrap(
+                                      spacing: 8,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        prism.IconButton(
+                                          tooltip: '下载到本地',
+                                          onPressed: _busy.isEmpty
+                                              ? () => _download(
+                                                  (_files[i]['name'] ?? '')
+                                                      .toString(),
+                                                )
+                                              : null,
+                                          icon: const PrismGlyph(
+                                            AntGlyphs.download,
+                                            size: 18,
+                                          ),
+                                        ),
+                                        prism.TextButton(
+                                          onPressed: _busy.isEmpty
+                                              ? () => _restore(
+                                                  (_files[i]['name'] ?? '')
+                                                      .toString(),
+                                                )
+                                              : null,
+                                          child: const Text('合并恢复'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
                   ),
                 ],
               ),
-            ),
-          ),
+            );
+          },
+        ),
       ],
     );
   }
@@ -3198,89 +3619,179 @@ class _S3ConfigPageState extends State<S3ConfigPage>
                   _credentialVisibilityButton('sessionToken', _token),
                 ],
               ),
-              const SizedBox(height: 12),
-              PrismSwitchTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('强制使用路径风格地址'),
-                value: _pathStyle,
-                onChanged: (value) => setState(() => _pathStyle = value),
+              const SizedBox(height: 14),
+              prism.Surface(
+                color: prism.Theme.of(context).colorScheme.surfaceContainerLow,
+                shape: prism.AppShape.lg,
+                child: PrismSwitchTile(
+                  title: const Text('强制使用路径风格地址'),
+                  value: _pathStyle,
+                  onChanged: (value) => setState(() => _pathStyle = value),
+                ),
               ),
             ],
           ),
         ),
         const SizedBox(height: 18),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'S3 备份文件',
-                style: prism.AppTextStyle.headline.of(context),
-              ),
-            ),
-            prism.IconButton(
-              tooltip: '刷新列表',
-              onPressed: _busy.isEmpty && !_loadingFiles ? _refreshS3 : null,
-              icon: const PrismGlyph(AntGlyphs.refresh, size: 18),
-            ),
-            const SizedBox(width: 12),
-            PrismHoverMotion(
-              enabled: _busy.isEmpty,
-              child: prism.FilledButton.icon(
-                onPressed: _busy.isEmpty
-                    ? () => _action('BackupS3SaveSettings', createBackup: true)
-                    : null,
-                icon: const PrismGlyph(AntGlyphs.cloudUpload, size: 16),
-                label: Text(_busy == 'upload' ? '保存中…' : '创建并上传备份'),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        if (_loadingFiles)
-          const Center(child: PrismProgressIndicator())
-        else if (_filesError case final error?)
-          PrismEmptyState(
-            title: '读取 S3 备份失败',
-            subtitle: error,
-            glyph: AntGlyphs.cloudOff,
-          )
-        else if (_files.isEmpty)
-          const PrismEmptyState(title: '没有找到 S3 备份文件', glyph: AntGlyphs.cloud),
-        for (final file in _files)
-          PrismCard(
-            margin: const EdgeInsets.only(bottom: 14),
-            child: PrismListTile(
-              title: Text(
-                (file['name'] ?? '').toString(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(
-                '${formatByteSize(file['size'], fallback: '0 B')} · ${formatDateTime(file['modifiedAt'], fallback: '', returnRawOnInvalid: true)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: Wrap(
-                spacing: 12,
-                crossAxisAlignment: WrapCrossAlignment.center,
+        Builder(
+          builder: (context) {
+            final colors = prism.Theme.of(context).colorScheme;
+            final infoTone = PrismToneColors.of(context, PrismTone.info);
+            return PrismHoverCard(
+              staggerIndex: 1,
+              staggerDelay: const Duration(milliseconds: 45),
+              radius: prism.AppCorner.xl,
+              lift: true,
+              padding: EdgeInsets.zero,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  prism.IconButton(
-                    tooltip: '下载到本地',
-                    onPressed: _busy.isEmpty
-                        ? () => _downloadS3((file['name'] ?? '').toString())
-                        : null,
-                    icon: const PrismGlyph(AntGlyphs.download, size: 18),
+                  prism.InfoHeader(
+                    info: const prism.Info(
+                      label: 'S3 备份文件',
+                      glyph: AntGlyphs.cloud,
+                    ),
+                    actions: [
+                      PrismBadge(
+                        label: '${_files.length} 个',
+                        tone: _files.isEmpty
+                            ? PrismTone.neutral
+                            : PrismTone.info,
+                      ),
+                      prism.IconButton(
+                        tooltip: '刷新列表',
+                        onPressed: _busy.isEmpty && !_loadingFiles
+                            ? _refreshS3
+                            : null,
+                        icon: const PrismGlyph(AntGlyphs.refresh, size: 18),
+                      ),
+                      PrismHoverMotion(
+                        enabled: _busy.isEmpty,
+                        child: prism.FilledButton.icon(
+                          onPressed: _busy.isEmpty
+                              ? () => _action(
+                                  'BackupS3SaveSettings',
+                                  createBackup: true,
+                                )
+                              : null,
+                          icon: const PrismGlyph(
+                            AntGlyphs.cloudUpload,
+                            size: 16,
+                          ),
+                          label: Text(_busy == 'upload' ? '保存中…' : '创建并上传备份'),
+                        ),
+                      ),
+                    ],
+                    padding: const EdgeInsets.fromLTRB(16, 12, 14, 10),
                   ),
-                  prism.TextButton(
-                    onPressed: _busy.isEmpty
-                        ? () => _restoreS3((file['name'] ?? '').toString())
-                        : null,
-                    child: const Text('合并恢复'),
+                  const prism.Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: _loadingFiles
+                        ? const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 24),
+                            child: Center(child: PrismProgressIndicator()),
+                          )
+                        : _filesError != null
+                        ? PrismEmptyState(
+                            title: '读取 S3 备份失败',
+                            subtitle: _filesError,
+                            glyph: AntGlyphs.cloudOff,
+                          )
+                        : _files.isEmpty
+                        ? const PrismEmptyState(
+                            title: '没有找到 S3 备份文件',
+                            glyph: AntGlyphs.cloud,
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 0; i < _files.length; i++) ...[
+                                if (i > 0) const SizedBox(height: 10),
+                                prism.Surface(
+                                  color: colors.surfaceContainerLow,
+                                  shape: prism.AppShape.lg,
+                                  child: PrismListTile(
+                                    leading: prism.Surface(
+                                      color: infoTone.bg,
+                                      shape: prism.AppShape.md,
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(8),
+                                        child: PrismGlyph(
+                                          AntGlyphs.cloud,
+                                          size: 18,
+                                          color: infoTone.fg,
+                                        ),
+                                      ),
+                                    ),
+                                    title: Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            (_files[i]['name'] ?? '').toString(),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        PrismBadge(
+                                          label: formatByteSize(
+                                            _files[i]['size'],
+                                            fallback: '0 B',
+                                          ),
+                                          tone: PrismTone.neutral,
+                                        ),
+                                      ],
+                                    ),
+                                    subtitle: Text(
+                                      formatDateTime(
+                                        _files[i]['modifiedAt'],
+                                        fallback: '时间未知',
+                                        returnRawOnInvalid: true,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    trailing: Wrap(
+                                      spacing: 8,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        prism.IconButton(
+                                          tooltip: '下载到本地',
+                                          onPressed: _busy.isEmpty
+                                              ? () => _downloadS3(
+                                                  (_files[i]['name'] ?? '')
+                                                      .toString(),
+                                                )
+                                              : null,
+                                          icon: const PrismGlyph(
+                                            AntGlyphs.download,
+                                            size: 18,
+                                          ),
+                                        ),
+                                        prism.TextButton(
+                                          onPressed: _busy.isEmpty
+                                              ? () => _restoreS3(
+                                                  (_files[i]['name'] ?? '')
+                                                      .toString(),
+                                                )
+                                              : null,
+                                          child: const Text('合并恢复'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
                   ),
                 ],
               ),
-            ),
-          ),
+            );
+          },
+        ),
       ],
     );
   }

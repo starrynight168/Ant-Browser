@@ -3,8 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart'
-    show CupertinoButton, CupertinoDatePicker, CupertinoDatePickerMode,
-        showCupertinoModalPopup;
+    show CupertinoDatePicker, CupertinoDatePickerMode;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -145,36 +144,30 @@ class _LogsPageState extends State<LogsPage> {
     required bool isStart,
   }) async {
     var selected = _parseTime(controller.text) ?? DateTime.now();
-    final value = await showCupertinoModalPopup<DateTime>(
+    final value = await showPrismDialog<DateTime>(
       context: context,
-      builder: (pickerContext) => Container(
-        height: 300,
-        color: prism.Theme.of(context).colorScheme.surface,
-        child: Column(
-          children: [
-            SizedBox(
-              height: 230,
-              child: CupertinoDatePicker(
-                mode: CupertinoDatePickerMode.dateAndTime,
-                initialDateTime: selected,
-                onDateTimeChanged: (value) => selected = value,
-              ),
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                CupertinoButton(
-                  onPressed: () => Navigator.pop(pickerContext),
-                  child: const Text('取消'),
-                ),
-                CupertinoButton(
-                  onPressed: () => Navigator.pop(pickerContext, selected),
-                  child: const Text('确定'),
-                ),
-              ],
-            ),
-          ],
+      useRootNavigator: false,
+      builder: (pickerContext) => PrismDialog(
+        title: const Text('选择日期时间'),
+        content: SizedBox(
+          width: 420,
+          height: 240,
+          child: CupertinoDatePicker(
+            mode: CupertinoDatePickerMode.dateAndTime,
+            initialDateTime: selected,
+            onDateTimeChanged: (value) => selected = value,
+          ),
         ),
+        actions: [
+          prism.TextButton(
+            onPressed: () => Navigator.pop(pickerContext),
+            child: const Text('取消'),
+          ),
+          prism.FilledButton(
+            onPressed: () => Navigator.pop(pickerContext, selected),
+            child: const Text('确定'),
+          ),
+        ],
       ),
     );
     if (value == null || !mounted) return;
@@ -496,6 +489,7 @@ class _LogsPageState extends State<LogsPage> {
     BuildContext context,
     List<Map<String, dynamic>> filtered,
   ) {
+    final colors = prism.Theme.of(context).colorScheme;
     final advancedCount = _activeAdvancedFilterCount;
     final levelControl = SizedBox(
       width: 340,
@@ -513,13 +507,20 @@ class _LogsPageState extends State<LogsPage> {
     );
 
     final actionWidgets = <Widget>[
-      Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          prism.Switch(value: _autoScroll, onChanged: _setAutoScroll),
-          const SizedBox(width: 12),
-          Text('自动滚动', style: prism.AppTextStyle.footnote.of(context)),
-        ],
+      prism.Surface(
+        color: colors.surfaceContainerLow,
+        shape: prism.AppShape.full,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              prism.Switch(value: _autoScroll, onChanged: _setAutoScroll),
+              const SizedBox(width: 8),
+              Text('自动滚动', style: prism.AppTextStyle.footnote.of(context)),
+            ],
+          ),
+        ),
       ),
       PrismTonalButton.icon(
         onPressed: () =>

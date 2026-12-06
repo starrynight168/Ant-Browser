@@ -408,7 +408,7 @@ class _TagsPageState extends State<TagsPage> {
                         ),
                         const prism.Divider(height: 1),
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+                          padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
                           child: Row(
                             children: [
                               Expanded(
@@ -431,6 +431,7 @@ class _TagsPageState extends State<TagsPage> {
                             ],
                           ),
                         ),
+                        const prism.Divider(height: 1),
                         Expanded(
                           child: ListView(
                             padding: const EdgeInsets.all(8),

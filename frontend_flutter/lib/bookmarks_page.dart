@@ -274,24 +274,35 @@ class _BookmarksPageState extends State<BookmarksPage> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    prism.Checkbox(
-                      value: entry.openOnStart,
-                      onChanged: (value) =>
-                          setState(() => entry.openOnStart = value == true),
-                    ),
-                    const SizedBox(width: 12),
-                    Text('启动时打开', style: prism.AppTextStyle.caption1.of(context)),
-                  ],
+                prism.PressRegion(
+                  onTap: () =>
+                      setState(() => entry.openOnStart = !entry.openOnStart),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      prism.Checkbox(
+                        value: entry.openOnStart,
+                        onChanged: (value) =>
+                            setState(() => entry.openOnStart = value == true),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '启动时打开',
+                        style: prism.AppTextStyle.caption1.of(context),
+                      ),
+                    ],
+                  ),
                 ),
                 if (!protected) ...[
                   const SizedBox(width: 8),
                   prism.IconButton(
                     tooltip: '删除',
                     onPressed: () => _removeEntry(entry),
-                    icon: const PrismGlyph(AntGlyphs.delete, size: 18),
+                    icon: PrismGlyph(
+                      AntGlyphs.delete,
+                      size: 18,
+                      color: colors.error,
+                    ),
                   ),
                 ],
               ],

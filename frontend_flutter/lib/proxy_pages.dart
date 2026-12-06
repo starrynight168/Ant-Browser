@@ -2200,42 +2200,74 @@ socks5://user:password@proxy.example.com:1080''',
         context: context,
         useRootNavigator: false,
         builder: (context) => StatefulBuilder(
-          builder: (context, setDialog) => PrismDialog(
-            title: Text('导入预览（${candidates.length} 个）'),
-            content: SizedBox(
-              width: 560,
-              height: 420,
-              child: ListView.builder(
-                itemCount: candidates.length,
-                itemBuilder: (context, index) {
-                  final item = candidates[index];
-                  return PrismCheckboxTile(
-                    value: selected[index],
-                    title: Text((item['name'] ?? '').toString()),
-                    subtitle: Text(
-                      (item['config'] ?? '').toString(),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    onChanged: (value) =>
-                        setDialog(() => selected[index] = value ?? false),
-                  );
-                },
+          builder: (context, setDialog) {
+            final colors = prism.Theme.of(context).colorScheme;
+            return PrismDialog(
+              title: Text('导入预览（${candidates.length} 个）'),
+              content: SizedBox(
+                width: 560,
+                height: 420,
+                child: prism.Surface(
+                  color: colors.surfaceContainerLow,
+                  shape: prism.AppShape.lg,
+                  clipBehavior: Clip.antiAlias,
+                  child: ListView.separated(
+                    itemCount: candidates.length,
+                    separatorBuilder: (_, __) => const prism.Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final item = candidates[index];
+                      final nodeType = (item['type'] ?? '').toString().trim();
+                      return PrismListTile(
+                        dense: true,
+                        leading: prism.Checkbox(
+                          value: selected[index],
+                          onChanged: (value) =>
+                              setDialog(() => selected[index] = value ?? false),
+                        ),
+                        title: Text(
+                          (item['name'] ?? '').toString(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: prism.AppTextStyle.subheadline.of(
+                            context,
+                            emphasized: true,
+                          ),
+                        ),
+                        subtitle: Text(
+                          (item['config'] ?? '').toString(),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: prism.AppTextStyle.caption1
+                              .of(context)
+                              .copyWith(color: colors.onSurfaceVariant),
+                        ),
+                        trailing: nodeType.isNotEmpty
+                            ? PrismBadge(
+                                label: nodeType.toUpperCase(),
+                                tone: PrismTone.neutral,
+                              )
+                            : null,
+                        onTap: () =>
+                            setDialog(() => selected[index] = !selected[index]),
+                      );
+                    },
+                  ),
+                ),
               ),
-            ),
-            actions: [
-              prism.TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('取消'),
-              ),
-              prism.FilledButton(
-                onPressed: selected.any((item) => item)
-                    ? () => Navigator.pop(context, true)
-                    : null,
-                child: Text('导入 ${selected.where((item) => item).length} 个'),
-              ),
-            ],
-          ),
+              actions: [
+                prism.TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('取消'),
+                ),
+                prism.FilledButton(
+                  onPressed: selected.any((item) => item)
+                      ? () => Navigator.pop(context, true)
+                      : null,
+                  child: Text('导入 ${selected.where((item) => item).length} 个'),
+                ),
+              ],
+            );
+          },
         ),
       );
       if (confirmed != true) return;
@@ -2354,53 +2386,86 @@ socks5://user:password@proxy.example.com:1080''',
       final confirmed = await showPrismDialog<bool>(
         context: context,
         useRootNavigator: false,
-        builder: (context) => PrismDialog(
-          title: const Text('清理异常节点？'),
-          content: SizedBox(
-            width: 480,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('发现 $scanned 个订阅异常节点，可以安全删除 $deletable 个。'),
-                if (skipped.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text('以下 ${skipped.length} 个仍被使用，将保留：'),
-                  const SizedBox(height: 6),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 140),
-                    child: ListView(
-                      shrinkWrap: true,
-                      children: [
-                        for (final item in skipped)
-                          Text(
-                            '• ${(item['proxyName'] ?? item['proxyId'] ?? '').toString()} · ${switch (item['reason']) {
+        builder: (context) {
+          final colors = prism.Theme.of(context).colorScheme;
+          return PrismDialog(
+            title: const Text('清理异常节点？'),
+            content: SizedBox(
+              width: 480,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PrismBanner(
+                    tone: PrismTone.warning,
+                    message: '发现 $scanned 个订阅异常节点，可以安全删除 $deletable 个。',
+                  ),
+                  if (skipped.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      '以下 ${skipped.length} 个仍被使用，将保留：',
+                      style: prism.AppTextStyle.footnote.of(
+                        context,
+                        emphasized: true,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 180),
+                      child: prism.Surface(
+                        color: colors.surfaceContainerLow,
+                        shape: prism.AppShape.lg,
+                        clipBehavior: Clip.antiAlias,
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: skipped.length,
+                          separatorBuilder: (_, __) =>
+                              const prism.Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            final item = skipped[index];
+                            final reasonLabel = switch (item['reason']) {
                               'instance' => '实例正在使用',
                               'virtual_group' => '虚拟分组正在使用',
                               'fetch_proxy' => '订阅刷新正在使用',
                               _ => '仍被引用',
-                            }}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                      ],
+                            };
+                            return PrismListTile(
+                              dense: true,
+                              title: Text(
+                                (item['proxyName'] ?? item['proxyId'] ?? '')
+                                    .toString(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: prism.AppTextStyle.subheadline.of(
+                                  context,
+                                  emphasized: true,
+                                ),
+                              ),
+                              trailing: PrismBadge(
+                                label: reasonLabel,
+                                tone: PrismTone.warning,
+                              ),
+                            );
+                          },
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          actions: [
-            prism.TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
-            ),
-            prism.FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text('删除 $deletable 个'),
-            ),
-          ],
-        ),
+            actions: [
+              prism.TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('取消'),
+              ),
+              prism.FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text('删除 $deletable 个'),
+              ),
+            ],
+          );
+        },
       );
       if (confirmed != true) return;
       setState(() => _busy = 'cleanup');
@@ -2506,6 +2571,8 @@ socks5://user:password@proxy.example.com:1080''',
                     final (stateLabel, stateTone) = _localizedMemberState(
                       (state?['state'] ?? '').toString(),
                     );
+                    final tone = PrismToneColors.of(context, stateTone);
+                    final colors = prism.Theme.of(context).colorScheme;
                     final latency = state?['latencyMs'];
                     final endpoint = proxy == null
                         ? proxyId
@@ -2514,12 +2581,19 @@ socks5://user:password@proxy.example.com:1080''',
                       margin: EdgeInsets.zero,
                       child: PrismListTile(
                         dense: true,
-                        leading: PrismGlyph(
-                          state?['active'] == true
-                              ? AntGlyphs.checkCircle
-                              : AntGlyphs.circle,
-                          size: 18,
-                          color: PrismToneColors.of(context, stateTone).fg,
+                        leading: prism.Surface(
+                          color: tone.bg,
+                          shape: prism.AppShape.md,
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: PrismGlyph(
+                              state?['active'] == true
+                                  ? AntGlyphs.checkCircle
+                                  : AntGlyphs.circle,
+                              size: 16,
+                              color: tone.fg,
+                            ),
+                          ),
                         ),
                         title: Text(
                           (proxy?['proxyName'] ??
@@ -2528,11 +2602,18 @@ socks5://user:password@proxy.example.com:1080''',
                               .toString(),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          style: prism.AppTextStyle.subheadline.of(
+                            context,
+                            emphasized: true,
+                          ),
                         ),
                         subtitle: Text(
                           '$endpoint${latency is num && latency > 0 ? ' · ${latency}ms' : ''}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          style: prism.AppTextStyle.caption1
+                              .of(context)
+                              .copyWith(color: colors.onSurfaceVariant),
                         ),
                         trailing: PrismBadge(
                           label: stateLabel,
@@ -2870,44 +2951,69 @@ socks5://user:password@proxy.example.com:1080''',
     await showPrismDialog<void>(
       context: context,
       useRootNavigator: false,
-      builder: (context) => PrismDialog(
-        title: const Text('IP 健康检测详情'),
-        content: SizedBox(
-          width: 680,
-          height: 440,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                '代理：${proxy['proxyName'] ?? id}  ·  检测：${sourceName.isEmpty ? result['source'] ?? '-' : sourceName}  ·  时间：${result['updatedAt'] ?? '-'}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: prism.AppTextStyle.footnote.of(context),
-              ),
-              if (result['ok'] != true) ...[
-                const SizedBox(height: 8),
-                PrismBanner(
-                  tone: PrismTone.danger,
-                  message: '检测失败：${result['error'] ?? '未知错误'}',
+      builder: (context) {
+        final colors = prism.Theme.of(context).colorScheme;
+        return PrismDialog(
+          title: const Text('IP 健康检测详情'),
+          content: SizedBox(
+            width: 680,
+            height: 440,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                prism.Surface(
+                  color: colors.surfaceContainerLow,
+                  shape: prism.AppShape.lg,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        PrismBadge(
+                          label: '代理：${proxy['proxyName'] ?? id}',
+                          tone: PrismTone.primary,
+                        ),
+                        PrismBadge(
+                          label:
+                              '检测：${sourceName.isEmpty ? result['source'] ?? '-' : sourceName}',
+                          tone: PrismTone.info,
+                        ),
+                        PrismBadge(
+                          label: '时间：${result['updatedAt'] ?? '-'}',
+                          tone: PrismTone.neutral,
+                          glyph: AntGlyphs.schedule,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (result['ok'] != true) ...[
+                  const SizedBox(height: 8),
+                  PrismBanner(
+                    tone: PrismTone.danger,
+                    message: '检测失败：${result['error'] ?? '未知错误'}',
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Expanded(
+                  child: PrismCodeSurface(
+                    language: 'json',
+                    code: const JsonEncoder.withIndent('  ').convert(rawData),
+                  ),
                 ),
               ],
-              const SizedBox(height: 12),
-              Expanded(
-                child: PrismCodeSurface(
-                  language: 'json',
-                  code: const JsonEncoder.withIndent('  ').convert(rawData),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-        actions: [
-          prism.TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('关闭'),
-          ),
-        ],
-      ),
+          actions: [
+            prism.TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('关闭'),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -2967,83 +3073,112 @@ socks5://user:password@proxy.example.com:1080''',
           context: context,
           useRootNavigator: false,
           builder: (context) => StatefulBuilder(
-            builder: (context, setDialog) => PrismDialog(
-              title: const Text('代理检测设置'),
-              content: SizedBox(
-                width: 620,
-                height: 580,
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      PrismSwitchTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('仅显示可选'),
-                        subtitle: const Text('在代理池和代理选择器中默认隐藏不可用节点'),
-                        value: filterAvailableOnly,
-                        onChanged: (value) =>
-                            setDialog(() => filterAvailableOnly = value),
-                      ),
-                      const SizedBox(height: 12),
-                      PrismTextField(
-                        controller: bridgeTimeout,
-                        keyboardType: TextInputType.number,
-                        decoration: const PrismInputDecoration(
-                          labelText: '代理启动等待（毫秒）',
+            builder: (context, setDialog) {
+              final colors = prism.Theme.of(context).colorScheme;
+              return PrismDialog(
+                title: const Text('代理检测设置'),
+                content: SizedBox(
+                  width: 620,
+                  height: 580,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        prism.Surface(
+                          color: colors.surfaceContainerLow,
+                          shape: prism.AppShape.lg,
+                          child: PrismSwitchTile(
+                            title: const Text('仅显示可选'),
+                            subtitle: const Text('在代理池和代理选择器中默认隐藏不可用节点'),
+                            value: filterAvailableOnly,
+                            onChanged: (value) =>
+                                setDialog(() => filterAvailableOnly = value),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      PrismTextField(
-                        controller: interval,
-                        keyboardType: TextInputType.number,
-                        decoration: const PrismInputDecoration(
-                          labelText: '成功节点重测间隔（分钟）',
+                        const SizedBox(height: 12),
+                        prism.Surface(
+                          color: colors.surfaceContainerLow,
+                          shape: prism.AppShape.lg,
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                PrismTextField(
+                                  controller: bridgeTimeout,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const PrismInputDecoration(
+                                    labelText: '代理启动等待（毫秒）',
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                PrismTextField(
+                                  controller: interval,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const PrismInputDecoration(
+                                    labelText: '成功节点重测间隔（分钟）',
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                PrismTextField(
+                                  controller: retry,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const PrismInputDecoration(
+                                    labelText: '失败重试间隔（分钟）',
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                PrismTextField(
+                                  controller: concurrency,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const PrismInputDecoration(
+                                    labelText: '测速并发上限（1 到 10）',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      PrismTextField(
-                        controller: retry,
-                        keyboardType: TextInputType.number,
-                        decoration: const PrismInputDecoration(
-                          labelText: '失败重试间隔（分钟）',
+                        const SizedBox(height: 12),
+                        prism.Surface(
+                          color: colors.surfaceContainerLow,
+                          shape: prism.AppShape.lg,
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                PrismTextField(
+                                  controller: speedTarget,
+                                  decoration: const PrismInputDecoration(
+                                    labelText: '测速目标 ID',
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                PrismTextField(
+                                  controller: healthTarget,
+                                  decoration: const PrismInputDecoration(
+                                    labelText: 'IP 健康目标 ID',
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                PrismTextField(
+                                  controller: targets,
+                                  minLines: 8,
+                                  maxLines: 16,
+                                  decoration: const PrismInputDecoration(
+                                    labelText: '检测目标列表 JSON',
+                                    hintText: '留空恢复内置检测目标',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      PrismTextField(
-                        controller: concurrency,
-                        keyboardType: TextInputType.number,
-                        decoration: const PrismInputDecoration(
-                          labelText: '测速并发上限（1 到 10）',
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      PrismTextField(
-                        controller: speedTarget,
-                        decoration: const PrismInputDecoration(
-                          labelText: '测速目标 ID',
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      PrismTextField(
-                        controller: healthTarget,
-                        decoration: const PrismInputDecoration(
-                          labelText: 'IP 健康目标 ID',
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      PrismTextField(
-                        controller: targets,
-                        minLines: 8,
-                        maxLines: 16,
-                        decoration: const PrismInputDecoration(
-                          labelText: '检测目标列表 JSON',
-                          hintText: '留空恢复内置检测目标',
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
               actions: [
                 prism.TextButton(
                   onPressed: () => Navigator.pop(context),
@@ -3085,7 +3220,8 @@ socks5://user:password@proxy.example.com:1080''',
                   child: const Text('保存'),
                 ),
               ],
-            ),
+              );
+            },
           ),
         );
       } finally {
@@ -3430,54 +3566,95 @@ socks5://user:password@proxy.example.com:1080''',
     builder: (context) {
       final selected = nodes.map((node) => node['index'] as int).toSet();
       return StatefulBuilder(
-        builder: (context, setDialog) => PrismDialog(
-          title: Text('选择要导入的节点（${nodes.length}）'),
-          content: SizedBox(
-            width: 560,
-            height: 480,
-            child: ListView.builder(
-              itemCount: nodes.length,
-              itemBuilder: (context, index) {
-                final node = nodes[index];
-                final nodeIndex = node['index'] as int;
-                return PrismCheckboxTile(
-                  value: selected.contains(nodeIndex),
-                  title: Text(node['name'].toString()),
-                  subtitle: Text(
-                    '${node['server'] ?? ''}:${node['port'] ?? ''} · ${node['type'] ?? ''}',
-                  ),
-                  onChanged: (value) => setDialog(() {
-                    if (value == true) {
-                      selected.add(nodeIndex);
-                    } else {
-                      selected.remove(nodeIndex);
-                    }
-                  }),
-                );
-              },
+        builder: (context, setDialog) {
+          final colors = prism.Theme.of(context).colorScheme;
+          return PrismDialog(
+            title: Text('选择要导入的节点（${nodes.length}）'),
+            content: SizedBox(
+              width: 560,
+              height: 480,
+              child: prism.Surface(
+                color: colors.surfaceContainerLow,
+                shape: prism.AppShape.lg,
+                clipBehavior: Clip.antiAlias,
+                child: ListView.separated(
+                  itemCount: nodes.length,
+                  separatorBuilder: (_, __) => const prism.Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final node = nodes[index];
+                    final nodeIndex = node['index'] as int;
+                    final nodeType = (node['type'] ?? '').toString().trim();
+                    return PrismListTile(
+                      dense: true,
+                      leading: prism.Checkbox(
+                        value: selected.contains(nodeIndex),
+                        onChanged: (value) => setDialog(() {
+                          if (value == true) {
+                            selected.add(nodeIndex);
+                          } else {
+                            selected.remove(nodeIndex);
+                          }
+                        }),
+                      ),
+                      title: Text(
+                        node['name'].toString(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: prism.AppTextStyle.subheadline.of(
+                          context,
+                          emphasized: true,
+                        ),
+                      ),
+                      subtitle: Text(
+                        '${node['server'] ?? ''}:${node['port'] ?? ''}${nodeType.isNotEmpty ? ' · $nodeType' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: prism.AppTextStyle.caption1
+                            .of(context)
+                            .copyWith(color: colors.onSurfaceVariant),
+                      ),
+                      trailing: nodeType.isNotEmpty
+                          ? PrismBadge(
+                              label: nodeType.toUpperCase(),
+                              tone: PrismTone.neutral,
+                            )
+                          : null,
+                      onTap: () => setDialog(() {
+                        if (selected.contains(nodeIndex)) {
+                          selected.remove(nodeIndex);
+                        } else {
+                          selected.add(nodeIndex);
+                        }
+                      }),
+                    );
+                  },
+                ),
+              ),
             ),
-          ),
-          actions: [
-            prism.TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('取消'),
-            ),
-            prism.OutlinedButton(
-              onPressed: () =>
-                  Navigator.pop(context, (selected: <int>{}, backToEdit: true)),
-              child: const Text('返回修改'),
-            ),
-            prism.FilledButton(
-              onPressed: selected.isEmpty
-                  ? null
-                  : () => Navigator.pop(context, (
-                      selected: selected,
-                      backToEdit: false,
-                    )),
-              child: Text('导入 ${selected.length} 个'),
-            ),
-          ],
-        ),
+            actions: [
+              prism.TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('取消'),
+              ),
+              prism.OutlinedButton(
+                onPressed: () => Navigator.pop(context, (
+                  selected: <int>{},
+                  backToEdit: true,
+                )),
+                child: const Text('返回修改'),
+              ),
+              prism.FilledButton(
+                onPressed: selected.isEmpty
+                    ? null
+                    : () => Navigator.pop(context, (
+                        selected: selected,
+                        backToEdit: false,
+                      )),
+                child: Text('导入 ${selected.length} 个'),
+              ),
+            ],
+          );
+        },
       );
     },
   );
@@ -3974,7 +4151,23 @@ socks5://user:password@proxy.example.com:1080''',
                       })
                     : null,
               )
-            : const PrismGlyph(AntGlyphs.shield, size: 18),
+            : Builder(
+                builder: (context) {
+                  final tone = PrismToneColors.of(context, PrismTone.neutral);
+                  return prism.Surface(
+                    color: tone.bg,
+                    shape: prism.AppShape.md,
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: PrismGlyph(
+                        AntGlyphs.shield,
+                        size: 16,
+                        color: tone.fg,
+                      ),
+                    ),
+                  );
+                },
+              ),
         title: Row(
           children: [
             Expanded(
@@ -4949,24 +5142,40 @@ class _ProxySourceAbnormalModalState extends State<_ProxySourceAbnormalModal> {
                     fallback: '从未',
                     returnRawOnInvalid: true,
                   );
+                  final tone = PrismToneColors.of(context, PrismTone.danger);
+                  final colors = prism.Theme.of(context).colorScheme;
                   return PrismCard(
                     margin: EdgeInsets.zero,
                     child: PrismListTile(
                       dense: true,
-                      leading: PrismGlyph(
-                        AntGlyphs.warning,
-                        size: 18,
-                        color: PrismToneColors.of(context, PrismTone.danger).fg,
+                      leading: prism.Surface(
+                        color: tone.bg,
+                        shape: prism.AppShape.md,
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: PrismGlyph(
+                            AntGlyphs.warning,
+                            size: 16,
+                            color: tone.fg,
+                          ),
+                        ),
                       ),
                       title: Text(
                         (node['proxyName'] ?? node['proxyId'] ?? '').toString(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        style: prism.AppTextStyle.subheadline.of(
+                          context,
+                          emphasized: true,
+                        ),
                       ),
                       subtitle: Text(
                         '${_proxyProtocol(node).toUpperCase()} · ${_proxyEndpointSummary(node)} · 异常自 $missingSince',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        style: prism.AppTextStyle.caption1
+                            .of(context)
+                            .copyWith(color: colors.onSurfaceVariant),
                       ),
                       trailing: const PrismBadge(
                         label: '订阅缺失',
@@ -5932,160 +6141,255 @@ class _ProxyAlignPageState extends State<ProxyAlignPage> {
             ],
           ),
           if (_sources.isNotEmpty)
-            Wrap(
-              spacing: 12,
-              runSpacing: 10,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                SizedBox(
-                  width: 320,
-                  child: PrismDropdownField<String>(
-                    value: _sourceId,
-                    decoration: const PrismInputDecoration(labelText: '订阅来源'),
-                    items: [
-                      for (final item in _sources)
-                        PrismDropdownItem(
-                          value: item['sourceId'].toString(),
-                          child: Text(
-                            (item['sourceNamePrefix']?.toString().isNotEmpty ==
-                                        true
-                                    ? item['sourceNamePrefix']
-                                    : _subscriptionHost(
-                                        (item['sourceUrl'] ?? '').toString(),
-                                      ))
-                                .toString(),
-                            overflow: TextOverflow.ellipsis,
+            PrismHoverCard(
+              radius: prism.AppCorner.xl,
+              lift: true,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 320,
+                    child: PrismDropdownField<String>(
+                      value: _sourceId,
+                      decoration: const PrismInputDecoration(labelText: '订阅来源'),
+                      items: [
+                        for (final item in _sources)
+                          PrismDropdownItem(
+                            value: item['sourceId'].toString(),
+                            child: Text(
+                              (item['sourceNamePrefix']?.toString().isNotEmpty ==
+                                          true
+                                      ? item['sourceNamePrefix']
+                                      : _subscriptionHost(
+                                          (item['sourceUrl'] ?? '').toString(),
+                                        ))
+                                  .toString(),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                        ),
+                      ],
+                      onChanged: (value) async {
+                        if (value == null) return;
+                        setState(() {
+                          _sourceId = value;
+                          _loading = true;
+                        });
+                        try {
+                          await _loadRecords();
+                        } catch (error) {
+                          if (mounted) {
+                            showPrismNotice(context, error.toString());
+                          }
+                        } finally {
+                          if (mounted) setState(() => _loading = false);
+                        }
+                      },
+                    ),
+                  ),
+                  prism.TonalButtonGroup(
+                    size: prism.TonalButtonSize.section,
+                    children: [
+                      prism.IconButton(
+                        tooltip: '手动匹配',
+                        onPressed: source == null || _busy.isNotEmpty
+                            ? null
+                            : () => _openManualAlign(source),
+                        icon: const PrismGlyph(AntGlyphs.compare, size: 18),
+                      ),
+                      prism.IconButton(
+                        tooltip: '编辑当前订阅源设置',
+                        onPressed: source == null || _busy.isNotEmpty
+                            ? null
+                            : () => _editSourceSettings(source),
+                        icon: const PrismGlyph(AntGlyphs.settings, size: 18),
+                      ),
+                      prism.IconButton(
+                        tooltip: '刷新全部订阅源',
+                        onPressed: _busy.isNotEmpty || _sources.isEmpty
+                            ? null
+                            : _refreshAllSources,
+                        icon: _busy == 'all'
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: PrismProgressIndicator(size: 18),
+                              )
+                            : const PrismGlyph(AntGlyphs.sync, size: 18),
+                      ),
                     ],
-                    onChanged: (value) async {
-                      if (value == null) return;
-                      setState(() {
-                        _sourceId = value;
-                        _loading = true;
-                      });
-                      try {
-                        await _loadRecords();
-                      } catch (error) {
-                        if (mounted) showPrismNotice(context, error.toString());
-                      } finally {
-                        if (mounted) setState(() => _loading = false);
-                      }
-                    },
                   ),
-                ),
-                prism.TonalButtonGroup(
-                  size: prism.TonalButtonSize.section,
-                  children: [
-                    prism.IconButton(
-                      tooltip: '手动匹配',
+                  PrismHoverMotion(
+                    enabled: source != null && _busy.isEmpty,
+                    child: prism.FilledButton.icon(
                       onPressed: source == null || _busy.isNotEmpty
                           ? null
-                          : () => _openManualAlign(source),
-                      icon: const PrismGlyph(AntGlyphs.compare, size: 18),
+                          : () => _refreshSource(source),
+                      icon: const PrismGlyph(AntGlyphs.sync, size: 16),
+                      label: Text(_busy.isNotEmpty ? '处理中…' : '刷新订阅'),
                     ),
-                    prism.IconButton(
-                      tooltip: '编辑当前订阅源设置',
-                      onPressed: source == null || _busy.isNotEmpty
-                          ? null
-                          : () => _editSourceSettings(source),
-                      icon: const PrismGlyph(AntGlyphs.settings, size: 18),
-                    ),
-                    prism.IconButton(
-                      tooltip: '刷新全部订阅源',
-                      onPressed: _busy.isNotEmpty || _sources.isEmpty
-                          ? null
-                          : _refreshAllSources,
-                      icon: _busy == 'all'
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: PrismProgressIndicator(size: 18),
-                            )
-                          : const PrismGlyph(AntGlyphs.sync, size: 18),
-                    ),
-                  ],
-                ),
-                PrismHoverMotion(
-                  enabled: source != null && _busy.isEmpty,
-                  child: prism.FilledButton.icon(
-                    onPressed: source == null || _busy.isNotEmpty
-                        ? null
-                        : () => _refreshSource(source),
-                    icon: const PrismGlyph(AntGlyphs.sync, size: 16),
-                    label: Text(_busy.isNotEmpty ? '处理中…' : '刷新订阅'),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           const SizedBox(height: 16),
           Expanded(
-            child: _loading
-                ? const Center(child: PrismProgressIndicator())
-                : _sources.isEmpty
-                ? const PrismEmptyState(title: '还没有订阅来源', glyph: AntGlyphs.link)
-                : _records.isEmpty
-                ? const PrismEmptyState(
-                    title: '还没有对齐记录',
-                    glyph: AntGlyphs.compare,
-                  )
-                : ListView.separated(
-                    padding: kPrismListPadding,
-                    itemCount: _records.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 14),
-                    itemBuilder: (context, index) {
-                      final record = _records[index];
-                      final isAuto = record['mode'] == 'auto';
-                      return PrismCard(
-                        margin: EdgeInsets.zero,
-                        child: PrismListTile(
-                          leading: PrismGlyph(
-                            isAuto ? AntGlyphs.sync : AntGlyphs.compare,
-                            size: 18,
-                          ),
-                          title: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  isAuto ? '自动刷新记录' : '手动匹配记录',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              PrismBadge(
-                                label: isAuto ? '自动' : '手动',
-                                tone: isAuto
-                                    ? PrismTone.info
-                                    : PrismTone.primary,
-                              ),
-                            ],
-                          ),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const SizedBox(height: 6),
-                              Text(
-                                '${formatShortDateTime(record['at'], fallback: '从未', returnRawOnInvalid: true)} · 新增 ${record['added'] ?? 0} · 保留异常 ${record['keptMissing'] ?? 0}',
-                              ),
-                              for (final pair
-                                  in (record['pairs'] as List? ?? [])
-                                      .whereType<Map>())
-                                Text(
-                                  '${pair['oldName'] ?? ''} → ${pair['newName'] ?? ''} · ${pair['match'] ?? ''}',
-                                  style: prism.AppTextStyle.footnote
-                                      .of(context)
-                                      .copyWith(
-                                        color:
-                                            theme.colorScheme.onSurfaceVariant,
-                                      ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
+            child: PrismHoverCard(
+              radius: prism.AppCorner.xl,
+              lift: true,
+              padding: EdgeInsets.zero,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  prism.InfoHeader(
+                    info: const prism.Info(
+                      label: '对齐记录',
+                      glyph: AntGlyphs.compare,
+                    ),
+                    actions: [
+                      PrismBadge(
+                        label: '${_records.length} 条',
+                        tone: _records.isEmpty
+                            ? PrismTone.neutral
+                            : PrismTone.primary,
+                      ),
+                    ],
+                    padding: const EdgeInsets.fromLTRB(16, 12, 14, 10),
                   ),
+                  const prism.Divider(height: 1),
+                  Expanded(
+                    child: _loading
+                        ? const Center(child: PrismProgressIndicator())
+                        : _sources.isEmpty
+                        ? const PrismEmptyState(
+                            title: '还没有订阅来源',
+                            glyph: AntGlyphs.link,
+                          )
+                        : _records.isEmpty
+                        ? const PrismEmptyState(
+                            title: '还没有对齐记录',
+                            glyph: AntGlyphs.compare,
+                          )
+                        : Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 6,
+                            ),
+                            child: ListView.separated(
+                              padding: kPrismListPadding,
+                              itemCount: _records.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 14),
+                              itemBuilder: (context, index) {
+                                final record = _records[index];
+                                final isAuto = record['mode'] == 'auto';
+                                final tone = PrismToneColors.of(
+                                  context,
+                                  isAuto ? PrismTone.info : PrismTone.primary,
+                                );
+                                final pairs = (record['pairs'] as List? ?? [])
+                                    .whereType<Map>()
+                                    .toList();
+                                return PrismCard(
+                                  margin: EdgeInsets.zero,
+                                  child: PrismListTile(
+                                    leading: prism.Surface(
+                                      color: tone.bg,
+                                      shape: prism.AppShape.md,
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(6),
+                                        child: PrismGlyph(
+                                          isAuto
+                                              ? AntGlyphs.sync
+                                              : AntGlyphs.compare,
+                                          size: 16,
+                                          color: tone.fg,
+                                        ),
+                                      ),
+                                    ),
+                                    title: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            isAuto ? '自动刷新记录' : '手动匹配记录',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: prism.AppTextStyle.subheadline
+                                                .of(context, emphasized: true),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        PrismBadge(
+                                          label: isAuto ? '自动' : '手动',
+                                          tone: isAuto
+                                              ? PrismTone.info
+                                              : PrismTone.primary,
+                                        ),
+                                      ],
+                                    ),
+                                    subtitle: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          '${formatShortDateTime(record['at'], fallback: '从未', returnRawOnInvalid: true)} · 新增 ${record['added'] ?? 0} · 保留异常 ${record['keptMissing'] ?? 0}',
+                                          style: prism.AppTextStyle.caption1
+                                              .of(context)
+                                              .copyWith(
+                                                color: theme
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                        ),
+                                        if (pairs.isNotEmpty) ...[
+                                          const SizedBox(height: 8),
+                                          prism.Surface(
+                                            color: theme
+                                                .colorScheme
+                                                .surfaceContainerLow,
+                                            shape: prism.AppShape.md,
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 8,
+                                                  ),
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.stretch,
+                                                children: [
+                                                  for (final pair in pairs)
+                                                    Text(
+                                                      '${pair['oldName'] ?? ''} → ${pair['newName'] ?? ''} · ${pair['match'] ?? ''}',
+                                                      style: prism
+                                                          .AppTextStyle
+                                                          .footnote
+                                                          .of(context)
+                                                          .copyWith(
+                                                            color: theme
+                                                                .colorScheme
+                                                                .onSurfaceVariant,
+                                                          ),
+                                                    ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
@@ -6582,111 +6886,134 @@ class _ProxyGroupsPageState extends State<ProxyGroupsPage> {
                             title: '没有符合条件的候选代理',
                             glyph: AntGlyphs.search,
                           )
-                        : ListView.separated(
-                            itemCount: filtered.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(height: 6),
-                            itemBuilder: (context, index) {
-                              final proxy = filtered[index];
-                              final id = (proxy['proxyId'] ?? '').toString();
-                              final speed = _speedCache[id];
-                              final speedText = speed == null
-                                  ? '未测速'
-                                  : speed['ok'] == true
-                                  ? '${speed['latencyMs'] ?? 0}ms'
-                                  : '失败';
-                              final speedTone = speed == null
-                                  ? PrismTone.neutral
-                                  : speed['ok'] == true
-                                  ? PrismTone.success
-                                  : PrismTone.danger;
-                              return PrismListTile(
-                                dense: true,
-                                leading: prism.Checkbox(
-                                  value: selected.contains(id),
-                                  onChanged: (value) => setDialog(() {
-                                    if (value == true) {
-                                      selected.add(id);
-                                    } else {
-                                      selected.remove(id);
-                                    }
-                                  }),
-                                ),
-                                title: Text(
-                                  (proxy['proxyName'] ?? id).toString(),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                subtitle: Text(
-                                  '${_proxyProtocol(proxy).toUpperCase()} · ${_proxyEndpointSummary(proxy)}${(proxy['groupName'] ?? '').toString().isNotEmpty ? ' · ${proxy['groupName']}' : ''}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    PrismBadge(
-                                      label: speedText,
-                                      tone: speedTone,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    prism.IconButton(
-                                      tooltip: '测速',
-                                      onPressed: testingProxyId.isNotEmpty
-                                          ? null
-                                          : () async {
-                                              setDialog(
-                                                () => testingProxyId = id,
-                                              );
-                                              try {
-                                                final res =
-                                                    await AppBridge.call(
-                                                      'BrowserProxyTestSpeed',
-                                                      [id],
-                                                    );
-                                                if (res is Map) {
-                                                  _speedCache[id] =
-                                                      Map<String, dynamic>.from(
-                                                        res,
-                                                      );
-                                                }
-                                              } catch (error) {
-                                                if (context.mounted) {
-                                                  showPrismNotice(
-                                                    context,
-                                                    '测速失败：$error',
-                                                  );
-                                                }
-                                              } finally {
-                                                if (context.mounted) {
-                                                  setDialog(
-                                                    () => testingProxyId = '',
-                                                  );
-                                                }
-                                              }
-                                            },
-                                      icon: testingProxyId == id
-                                          ? const SizedBox(
-                                              width: 14,
-                                              height: 14,
-                                              child: PrismProgressIndicator(
-                                                size: 14,
-                                              ),
-                                            )
-                                          : const PrismGlyph(
-                                              AntGlyphs.speed,
-                                              size: 15,
+                        : Builder(
+                            builder: (context) {
+                              final colors = prism.Theme.of(context).colorScheme;
+                              return prism.Surface(
+                                color: colors.surfaceContainerLow,
+                                shape: prism.AppShape.lg,
+                                clipBehavior: Clip.antiAlias,
+                                child: ListView.separated(
+                                  itemCount: filtered.length,
+                                  separatorBuilder: (_, __) =>
+                                      const prism.Divider(height: 1),
+                                  itemBuilder: (context, index) {
+                                    final proxy = filtered[index];
+                                    final id = (proxy['proxyId'] ?? '')
+                                        .toString();
+                                    final speed = _speedCache[id];
+                                    final speedText = speed == null
+                                        ? '未测速'
+                                        : speed['ok'] == true
+                                        ? '${speed['latencyMs'] ?? 0}ms'
+                                        : '失败';
+                                    final speedTone = speed == null
+                                        ? PrismTone.neutral
+                                        : speed['ok'] == true
+                                        ? PrismTone.success
+                                        : PrismTone.danger;
+                                    return PrismListTile(
+                                      dense: true,
+                                      leading: prism.Checkbox(
+                                        value: selected.contains(id),
+                                        onChanged: (value) => setDialog(() {
+                                          if (value == true) {
+                                            selected.add(id);
+                                          } else {
+                                            selected.remove(id);
+                                          }
+                                        }),
+                                      ),
+                                      title: Text(
+                                        (proxy['proxyName'] ?? id).toString(),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: prism.AppTextStyle.subheadline.of(
+                                          context,
+                                          emphasized: true,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        '${_proxyProtocol(proxy).toUpperCase()} · ${_proxyEndpointSummary(proxy)}${(proxy['groupName'] ?? '').toString().isNotEmpty ? ' · ${proxy['groupName']}' : ''}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: prism.AppTextStyle.caption1
+                                            .of(context)
+                                            .copyWith(
+                                              color: colors.onSurfaceVariant,
                                             ),
-                                    ),
-                                  ],
+                                      ),
+                                      trailing: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          PrismBadge(
+                                            label: speedText,
+                                            tone: speedTone,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          prism.IconButton(
+                                            tooltip: '测速',
+                                            onPressed: testingProxyId.isNotEmpty
+                                                ? null
+                                                : () async {
+                                                    setDialog(
+                                                      () => testingProxyId = id,
+                                                    );
+                                                    try {
+                                                      final res =
+                                                          await AppBridge.call(
+                                                            'BrowserProxyTestSpeed',
+                                                            [id],
+                                                          );
+                                                      if (res is Map) {
+                                                        _speedCache[id] =
+                                                            Map<
+                                                              String,
+                                                              dynamic
+                                                            >.from(res);
+                                                      }
+                                                    } catch (error) {
+                                                      if (context.mounted) {
+                                                        showPrismNotice(
+                                                          context,
+                                                          '测速失败：$error',
+                                                        );
+                                                      }
+                                                    } finally {
+                                                      if (context.mounted) {
+                                                        setDialog(
+                                                          () => testingProxyId =
+                                                              '',
+                                                        );
+                                                      }
+                                                    }
+                                                  },
+                                            icon: testingProxyId == id
+                                                ? const SizedBox(
+                                                    width: 14,
+                                                    height: 14,
+                                                    child:
+                                                        PrismProgressIndicator(
+                                                          size: 14,
+                                                        ),
+                                                  )
+                                                : const PrismGlyph(
+                                                    AntGlyphs.speed,
+                                                    size: 15,
+                                                  ),
+                                          ),
+                                        ],
+                                      ),
+                                      onTap: () => setDialog(() {
+                                        if (selected.contains(id)) {
+                                          selected.remove(id);
+                                        } else {
+                                          selected.add(id);
+                                        }
+                                      }),
+                                    );
+                                  },
                                 ),
-                                onTap: () => setDialog(() {
-                                  if (selected.contains(id)) {
-                                    selected.remove(id);
-                                  } else {
-                                    selected.add(id);
-                                  }
-                                }),
                               );
                             },
                           ),
@@ -6859,6 +7186,8 @@ class _ProxyGroupsPageState extends State<ProxyGroupsPage> {
                     final (statusLabel, statusTone) = _localizedMemberState(
                       (state?['state'] ?? '').toString(),
                     );
+                    final tone = PrismToneColors.of(context, statusTone);
+                    final colors = prism.Theme.of(context).colorScheme;
                     final latency = state?['latencyMs'];
                     final lastError = (state?['lastError'] ?? '')
                         .toString()
@@ -6869,12 +7198,19 @@ class _ProxyGroupsPageState extends State<ProxyGroupsPage> {
                     return PrismCard(
                       margin: EdgeInsets.zero,
                       child: PrismListTile(
-                        leading: PrismGlyph(
-                          state?['active'] == true
-                              ? AntGlyphs.checkCircle
-                              : AntGlyphs.circle,
-                          size: 18,
-                          color: PrismToneColors.of(context, statusTone).fg,
+                        leading: prism.Surface(
+                          color: tone.bg,
+                          shape: prism.AppShape.md,
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: PrismGlyph(
+                              state?['active'] == true
+                                  ? AntGlyphs.checkCircle
+                                  : AntGlyphs.circle,
+                              size: 16,
+                              color: tone.fg,
+                            ),
+                          ),
                         ),
                         title: Text(
                           (proxy?['proxyName'] ??
@@ -6883,6 +7219,10 @@ class _ProxyGroupsPageState extends State<ProxyGroupsPage> {
                               .toString(),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          style: prism.AppTextStyle.subheadline.of(
+                            context,
+                            emphasized: true,
+                          ),
                         ),
                         subtitle: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -6891,6 +7231,9 @@ class _ProxyGroupsPageState extends State<ProxyGroupsPage> {
                               '$endpoint${latency is num && latency > 0 ? ' · ${latency}ms' : ''}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
+                              style: prism.AppTextStyle.caption1
+                                  .of(context)
+                                  .copyWith(color: colors.onSurfaceVariant),
                             ),
                             if (lastError.isNotEmpty)
                               Text(
@@ -7192,10 +7535,24 @@ class _ProxyGroupsPageState extends State<ProxyGroupsPage> {
         : health['allDegraded'] == true
         ? '全部降级'
         : '可用 ${health['healthy'] ?? 0}/${health['total'] ?? 0}';
+    final tone = PrismToneColors.of(context, healthTone);
+    final colors = prism.Theme.of(context).colorScheme;
     return PrismCard(
       margin: EdgeInsets.zero,
       child: PrismListTile(
         onTap: () => _showMembers(group),
+        leading: prism.Surface(
+          color: tone.bg,
+          shape: prism.AppShape.md,
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: PrismGlyph(
+              AntGlyphs.hub,
+              size: 16,
+              color: tone.fg,
+            ),
+          ),
+        ),
         title: Row(
           children: [
             Expanded(
@@ -7218,7 +7575,12 @@ class _ProxyGroupsPageState extends State<ProxyGroupsPage> {
             PrismBadge(label: healthLabel, tone: healthTone, dot: true),
           ],
         ),
-        subtitle: Text('$members 个成员'),
+        subtitle: Text(
+          '$members 个成员',
+          style: prism.AppTextStyle.caption1
+              .of(context)
+              .copyWith(color: colors.onSurfaceVariant),
+        ),
         trailing: prism.TonalButtonGroup(
           size: prism.TonalButtonSize.section,
           children: [

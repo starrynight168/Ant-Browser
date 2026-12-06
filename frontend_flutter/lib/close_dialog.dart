@@ -18,12 +18,10 @@ class CloseDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = prism.Theme.of(context);
-    final colors = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    final dangerBg = colors.error.withValues(alpha: isDark ? 0.24 : 0.13);
-    final primaryBg = colors.primary.withValues(alpha: isDark ? 0.24 : 0.13);
-    final neutralBg = colors.onSurface.withValues(alpha: isDark ? 0.10 : 0.06);
+    final colors = prism.Theme.of(context).colorScheme;
+    final dangerTone = PrismToneColors.of(context, PrismTone.danger);
+    final primaryTone = PrismToneColors.of(context, PrismTone.primary);
+    final neutralTone = PrismToneColors.of(context, PrismTone.neutral);
     const pillSize = Size(double.infinity, 48);
 
     return ConstrainedBox(
@@ -70,8 +68,8 @@ class CloseDialog extends StatelessWidget {
                   pressScale: 0.975,
                   child: prism.FilledButton(
                     style: prism.ButtonStyle.from(
-                      backgroundColor: neutralBg,
-                      foregroundColor: colors.onSurfaceVariant,
+                      backgroundColor: neutralTone.bg,
+                      foregroundColor: neutralTone.fg,
                       minimumSize: pillSize,
                       shape: prism.AppShape.full,
                     ),
@@ -87,7 +85,7 @@ class CloseDialog extends StatelessWidget {
                   pressScale: 0.975,
                   child: prism.FilledButton.icon(
                     style: prism.ButtonStyle.from(
-                      backgroundColor: neutralBg,
+                      backgroundColor: neutralTone.bg,
                       foregroundColor: colors.onSurface,
                       minimumSize: pillSize,
                       shape: prism.AppShape.full,
@@ -104,8 +102,8 @@ class CloseDialog extends StatelessWidget {
                 pressScale: 0.975,
                 child: prism.FilledButton(
                   style: prism.ButtonStyle.from(
-                    backgroundColor: primaryBg,
-                    foregroundColor: colors.primary,
+                    backgroundColor: primaryTone.bg,
+                    foregroundColor: primaryTone.fg,
                     minimumSize: pillSize,
                     shape: prism.AppShape.full,
                   ),
@@ -119,8 +117,8 @@ class CloseDialog extends StatelessWidget {
                 pressScale: 0.975,
                 child: prism.FilledButton(
                   style: prism.ButtonStyle.from(
-                    backgroundColor: dangerBg,
-                    foregroundColor: colors.error,
+                    backgroundColor: dangerTone.bg,
+                    foregroundColor: dangerTone.fg,
                     minimumSize: pillSize,
                     shape: prism.AppShape.full,
                   ),
@@ -137,8 +135,8 @@ class CloseDialog extends StatelessWidget {
                 pressScale: 0.975,
                 child: prism.FilledButton(
                   style: prism.ButtonStyle.from(
-                    backgroundColor: neutralBg,
-                    foregroundColor: colors.onSurfaceVariant,
+                    backgroundColor: neutralTone.bg,
+                    foregroundColor: neutralTone.fg,
                     minimumSize: pillSize,
                     shape: prism.AppShape.full,
                   ),

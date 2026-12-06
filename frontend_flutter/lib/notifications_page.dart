@@ -274,120 +274,128 @@ class _NotificationsPageState extends State<NotificationsPage> {
     final summary = firstLine.length > 180 ? '${firstLine.substring(0, 180)}…' : firstLine;
     final detailsExpanded = _expandedDetails.contains(id);
 
-    return PrismHoverCard(
-      staggerIndex: index.clamp(0, 6),
-      staggerDelay: const Duration(milliseconds: 40),
-      radius: prism.AppCorner.xl,
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          prism.Surface(
-            color: palette.bg,
-            shape: prism.AppShape.md,
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: PrismGlyph(glyph, color: palette.fg, size: 18),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
+    return PrismStaggerIn(
+      index: index.clamp(0, 6),
+      initialDelay: const Duration(milliseconds: 40),
+      child: PrismHoverGlow(
+        radius: prism.AppCorner.lg,
+        child: prism.Surface(
+          color: colors.surfaceContainerLow,
+          shape: prism.AppShape.lg,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    if (!isRead) ...[
-                      const PrismBadge(
-                        label: '未读',
-                        tone: PrismTone.primary,
-                        dot: true,
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    Expanded(
-                      child: Text(
-                        '${item['title'] ?? '通知'}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: prism.AppTextStyle.subheadline.of(
-                          context,
-                          emphasized: !isRead,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '$source · ${item['time'] ?? ''}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: prism.AppTextStyle.caption1
-                      .of(context)
-                      .copyWith(color: colors.onSurfaceVariant),
-                ),
-                const SizedBox(height: 10),
-                prism.SelectableText(
-                  hasDetails ? summary : message,
-                  style: prism.AppTextStyle.body
-                      .of(context)
-                      .copyWith(color: colors.onSurface, height: 1.5),
-                ),
-                if (hasDetails) ...[
-                  prism.TextButton.icon(
-                    onPressed: () => setState(() {
-                      if (!_expandedDetails.remove(id)) _expandedDetails.add(id);
-                    }),
-                    icon: PrismGlyph(detailsExpanded ? AntGlyphs.chevronUp : AntGlyphs.chevronDown, size: 16),
-                    label: Text(detailsExpanded ? '收起技术详情' : '查看技术详情'),
+                prism.Surface(
+                  color: palette.bg,
+                  shape: prism.AppShape.md,
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: PrismGlyph(glyph, color: palette.fg, size: 18),
                   ),
-                  PrismCollapsible(
-                    expanded: detailsExpanded,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        PrismCodeSurface(code: message, maxHeight: 220, showCopy: false),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          if (!isRead) ...[
+                            const PrismBadge(
+                              label: '未读',
+                              tone: PrismTone.primary,
+                              dot: true,
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: Text(
+                              '${item['title'] ?? '通知'}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: prism.AppTextStyle.subheadline.of(
+                                context,
+                                emphasized: !isRead,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '$source · ${item['time'] ?? ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: prism.AppTextStyle.caption1
+                            .of(context)
+                            .copyWith(color: colors.onSurfaceVariant),
+                      ),
+                      const SizedBox(height: 10),
+                      prism.SelectableText(
+                        hasDetails ? summary : message,
+                        style: prism.AppTextStyle.body
+                            .of(context)
+                            .copyWith(color: colors.onSurface, height: 1.5),
+                      ),
+                      if (hasDetails) ...[
                         prism.TextButton.icon(
-                          onPressed: () async {
-                            await Clipboard.setData(ClipboardData(text: message));
-                            if (context.mounted) showPrismNotice(context, '已复制详情');
-                          },
-                          icon: const PrismGlyph(AntGlyphs.copy, size: 16),
-                          label: const Text('复制详情'),
+                          onPressed: () => setState(() {
+                            if (!_expandedDetails.remove(id)) _expandedDetails.add(id);
+                          }),
+                          icon: PrismGlyph(detailsExpanded ? AntGlyphs.chevronUp : AntGlyphs.chevronDown, size: 16),
+                          label: Text(detailsExpanded ? '收起技术详情' : '查看技术详情'),
+                        ),
+                        PrismCollapsible(
+                          expanded: detailsExpanded,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              PrismCodeSurface(code: message, maxHeight: 220, showCopy: false),
+                              prism.TextButton.icon(
+                                onPressed: () async {
+                                  await Clipboard.setData(ClipboardData(text: message));
+                                  if (context.mounted) showPrismNotice(context, '已复制详情');
+                                },
+                                icon: const PrismGlyph(AntGlyphs.copy, size: 16),
+                                label: const Text('复制详情'),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
-                    ),
+                      if (action != null && action['path'] is String) ...[
+                        const SizedBox(height: 10),
+                        prism.TextButton.icon(
+                          onPressed: () {
+                            widget.store.markRead(id);
+                            widget.onNavigate(action['path'] as String);
+                          },
+                          icon: const PrismGlyph(AntGlyphs.arrowForward, size: 16),
+                          label: Text('${action['label'] ?? '查看'}'),
+                        ),
+                      ],
+                    ],
                   ),
-                ],
-                if (action != null && action['path'] is String) ...[
-                  const SizedBox(height: 10),
-                  prism.TextButton.icon(
-                    onPressed: () {
-                      widget.store.markRead(id);
-                      widget.onNavigate(action['path'] as String);
-                    },
-                    icon: const PrismGlyph(AntGlyphs.arrowForward, size: 16),
-                    label: Text('${action['label'] ?? '查看'}'),
+                ),
+                if (!isRead) ...[
+                  const SizedBox(width: 12),
+                  prism.IconButton(
+                    tooltip: '标记为已读',
+                    onPressed: () => widget.store.markRead(id),
+                    style: const prism.ButtonStyle(
+                      fixedSize: Size.square(36),
+                      minimumSize: Size.square(36),
+                      padding: EdgeInsets.zero,
+                    ),
+                    icon: const PrismGlyph(AntGlyphs.check, size: 18),
                   ),
                 ],
               ],
             ),
           ),
-          if (!isRead) ...[
-            const SizedBox(width: 12),
-            prism.IconButton(
-              tooltip: '标记为已读',
-              onPressed: () => widget.store.markRead(id),
-              style: const prism.ButtonStyle(
-                fixedSize: Size.square(36),
-                minimumSize: Size.square(36),
-                padding: EdgeInsets.zero,
-              ),
-              icon: const PrismGlyph(AntGlyphs.check, size: 18),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }

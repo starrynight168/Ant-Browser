@@ -849,10 +849,11 @@ class _AntBrowserShellState extends State<AntBrowserShell> {
       },
       child: Focus(
         autofocus: true,
-        child: Container(
+        child: prism.Surface(
           color: colors.surfaceContainer,
-          padding: const EdgeInsets.all(10),
-          child: Row(
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(
             children: [
               AnimatedBuilder(
                 animation: _notificationStore,
@@ -1092,6 +1093,7 @@ class _AntBrowserShellState extends State<AntBrowserShell> {
               ),
             ],
           ),
+        ),
         ),
       ),
     );
@@ -2313,8 +2315,7 @@ class _BrowserListPageState extends State<BrowserListPage> {
         .map((value) => value.toString())
         .where((value) => value.isNotEmpty)
         .toList();
-    final style = TextStyle(
-      fontSize: 11,
+    final style = prism.AppTextStyle.caption1.of(context).copyWith(
       color: prism.Theme.of(context).colorScheme.onSurfaceVariant,
     );
     return Column(
@@ -2681,252 +2682,380 @@ class _BrowserListPageState extends State<BrowserListPage> {
         context: context,
         useRootNavigator: false,
         builder: (context) => StatefulBuilder(
-          builder: (context, setDialog) => PrismDialog(
-            title: const Text('实例分组'),
-            content: SizedBox(
-              width: 460,
-              height: 440,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: PrismTextField(
-                          controller: name,
-                          decoration: const PrismInputDecoration(
-                            labelText: '新分组名称',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 150,
-                        child: PrismDropdownField<String>(
-                          initialValue: parentId,
-                          decoration: const PrismInputDecoration(
-                            labelText: '上级分组',
-                          ),
-                          items: [
-                            const PrismDropdownItem(
-                              value: '',
-                              child: Text('顶层分组'),
+          builder: (context, setDialog) {
+            final colors = prism.Theme.of(context).colorScheme;
+            final iconTone = PrismToneColors.of(context, PrismTone.primary);
+            return PrismDialog(
+              title: const Text('实例分组'),
+              content: SizedBox(
+                width: 520,
+                height: 440,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: PrismTextField(
+                            controller: name,
+                            decoration: const PrismInputDecoration(
+                              labelText: '新分组名称',
                             ),
-                            for (final g in _groups)
-                              PrismDropdownItem(
-                                value: (g['groupId'] ?? '').toString(),
-                                child: Text((g['groupName'] ?? '').toString()),
-                              ),
-                          ],
-                          onChanged: (v) => setDialog(() => parentId = v ?? ''),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      prism.IconButton(
-                        tooltip: '新建分组',
-                        onPressed: () async {
-                          if (name.text.trim().isEmpty) return;
-                          try {
-                            await AppBridge.call('CreateGroup', [
-                              {
-                                'groupName': name.text.trim(),
-                                'parentId': parentId,
-                                'sortOrder': _groups.length,
-                              },
-                            ]);
-                            name.clear();
-                            final groups = await AppBridge.call('ListGroups');
-                            _groups = (groups as List? ?? [])
-                                .whereType<Map>()
-                                .map((row) => Map<String, dynamic>.from(row))
-                                .toList();
-                            if (!context.mounted) return;
-                            setDialog(() {});
-                          } catch (error) {
-                            if (context.mounted) {
-                              showPrismNotice(context, error.toString());
-                            }
-                          }
-                        },
-                        icon: const PrismGlyph(AntGlyphs.add, size: 18),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Expanded(
-                    child: _groups.isEmpty
-                        ? const PrismEmptyState(
-                            title: '暂无实例分组',
-                            glyph: AntGlyphs.folder,
-                          )
-                        : ListView(
-                            children: [
-                              for (final group in _groups)
-                                PrismListTile(
-                                  leading: const PrismGlyph(
-                                    AntGlyphs.folder,
-                                    size: 18,
-                                  ),
-                                  title: Text(
-                                    '${(group['parentId'] ?? '').toString().isNotEmpty ? '└ ' : ''}${(group['groupName'] ?? '').toString()}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  subtitle: Text(
-                                    '${group['instanceCount'] ?? 0} 个实例',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  trailing: PrismPopupMenuButton<String>(
-                                    onSelected: (action) async {
-                                      final groupId = (group['groupId'] ?? '')
-                                          .toString();
-                                      var mutated = false;
-                                      if (action == 'rename') {
-                                        final renameController =
-                                            TextEditingController(
-                                          text: (group['groupName'] ?? '')
-                                              .toString(),
-                                        );
-                                        String? next;
-                                        try {
-                                          next = await showPrismDialog<String>(
-                                            context: context,
-                                            useRootNavigator: false,
-                                            builder: (dialogContext) =>
-                                                PrismDialog(
-                                              title: const Text('重命名分组'),
-                                              content: PrismTextField(
-                                                controller: renameController,
-                                              ),
-                                              actions: [
-                                                prism.TextButton(
-                                                  onPressed: () =>
-                                                      Navigator.pop(
-                                                        dialogContext,
-                                                      ),
-                                                  child: const Text('取消'),
-                                                ),
-                                                prism.FilledButton(
-                                                  onPressed: () =>
-                                                      Navigator.pop(
-                                                        dialogContext,
-                                                        renameController.text
-                                                            .trim(),
-                                                      ),
-                                                  child: const Text('保存'),
-                                                ),
-                                              ],
-                                            ),
-                                          );
-                                        } finally {
-                                          renameController.dispose();
-                                        }
-                                        if (next != null && next.isNotEmpty) {
-                                          try {
-                                            await AppBridge.call(
-                                              'UpdateGroup',
-                                              [
-                                                groupId,
-                                                {
-                                                  'groupName': next,
-                                                  'parentId':
-                                                      group['parentId'] ?? '',
-                                                  'sortOrder':
-                                                      group['sortOrder'] ?? 0,
-                                                },
-                                              ],
-                                            );
-                                            mutated = true;
-                                          } catch (error) {
-                                            if (context.mounted) {
-                                              showPrismNotice(
-                                                context,
-                                                error.toString(),
-                                              );
-                                            }
-                                            return;
-                                          }
-                                        }
-                                      } else {
-                                        final yes =
-                                            await showPrismConfirmDialog(
-                                          context: context,
-                                          title: '删除分组？',
-                                          message: '分组内的实例会变为未分组。',
-                                          confirmLabel: '删除',
-                                          destructive: true,
-                                        );
-                                        if (yes) {
-                                          try {
-                                            await AppBridge.call(
-                                              'DeleteGroup',
-                                              [groupId],
-                                            );
-                                            mutated = true;
-                                          } catch (error) {
-                                            if (context.mounted) {
-                                              showPrismNotice(
-                                                context,
-                                                error.toString(),
-                                              );
-                                            }
-                                            return;
-                                          }
-                                        }
-                                      }
-                                      if (!mutated) return;
-                                      try {
-                                        final groups = await AppBridge.call(
-                                          'ListGroups',
-                                        );
-                                        _groups = (groups as List? ?? [])
-                                            .whereType<Map>()
-                                            .map(
-                                              (row) => Map<String, dynamic>.from(
-                                                row,
-                                              ),
-                                            )
-                                            .toList();
-                                        await _reload();
-                                        if (!context.mounted) return;
-                                        setDialog(() {});
-                                      } catch (error) {
-                                        if (context.mounted) {
-                                          showPrismNotice(
-                                            context,
-                                            error.toString(),
-                                          );
-                                        }
-                                      }
-                                    },
-                                    itemBuilder: (_) => const [
-                                      PrismMenuItem(
-                                        value: 'rename',
-                                        child: Text('重命名'),
-                                      ),
-                                      PrismMenuItem(
-                                        value: 'delete',
-                                        danger: true,
-                                        child: Text('删除'),
-                                      ),
-                                    ],
-                                  ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 150,
+                          child: PrismDropdownField<String>(
+                            initialValue: parentId,
+                            decoration: const PrismInputDecoration(
+                              labelText: '上级分组',
+                            ),
+                            items: [
+                              const PrismDropdownItem(
+                                value: '',
+                                child: Text('顶层分组'),
+                              ),
+                              for (final g in _groups)
+                                PrismDropdownItem(
+                                  value: (g['groupId'] ?? '').toString(),
+                                  child: Text((g['groupName'] ?? '').toString()),
                                 ),
                             ],
+                            onChanged: (v) => setDialog(() => parentId = v ?? ''),
                           ),
-                  ),
-                ],
+                        ),
+                        const SizedBox(width: 8),
+                        prism.FilledButton.icon(
+                          onPressed: () async {
+                            if (name.text.trim().isEmpty) return;
+                            try {
+                              await AppBridge.call('CreateGroup', [
+                                {
+                                  'groupName': name.text.trim(),
+                                  'parentId': parentId,
+                                  'sortOrder': _groups.length,
+                                },
+                              ]);
+                              name.clear();
+                              final groups = await AppBridge.call('ListGroups');
+                              _groups = (groups as List? ?? [])
+                                  .whereType<Map>()
+                                  .map((row) => Map<String, dynamic>.from(row))
+                                  .toList();
+                              if (!context.mounted) return;
+                              setDialog(() {});
+                            } catch (error) {
+                              if (context.mounted) {
+                                showPrismNotice(context, error.toString());
+                              }
+                            }
+                          },
+                          icon: const PrismGlyph(AntGlyphs.add, size: 16),
+                          label: const Text('新建'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: prism.Surface(
+                        color: colors.surfaceContainerLow,
+                        shape: prism.AppShape.lg,
+                        clipBehavior: Clip.antiAlias,
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: _groups.isEmpty
+                              ? const PrismEmptyState(
+                                  title: '暂无实例分组',
+                                  glyph: AntGlyphs.folder,
+                                )
+                              : ListView(
+                                  children: [
+                                    for (final group in _groups)
+                                      Builder(
+                                        builder: (context) {
+                                          final isSubGroup =
+                                              (group['parentId'] ?? '')
+                                                  .toString()
+                                                  .isNotEmpty;
+                                          return Padding(
+                                            padding: EdgeInsets.only(
+                                              left: isSubGroup ? 16 : 0,
+                                              bottom: 10,
+                                            ),
+                                            child: PrismHoverCard(
+                                              radius: prism.AppCorner.lg,
+                                              lift: true,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 14,
+                                                    vertical: 12,
+                                                  ),
+                                              child: Row(
+                                                children: [
+                                                  prism.Surface(
+                                                    color: iconTone.bg,
+                                                    shape: prism.AppShape.md,
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                            8,
+                                                          ),
+                                                      child: PrismGlyph(
+                                                        AntGlyphs.folder,
+                                                        size: 16,
+                                                        color: iconTone.fg,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 12),
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Row(
+                                                          children: [
+                                                            Flexible(
+                                                              child: Text(
+                                                                (group['groupName'] ??
+                                                                        '')
+                                                                    .toString(),
+                                                                maxLines: 1,
+                                                                overflow:
+                                                                    TextOverflow
+                                                                        .ellipsis,
+                                                                style: prism
+                                                                    .AppTextStyle
+                                                                    .subheadline
+                                                                    .of(
+                                                                      context,
+                                                                      emphasized:
+                                                                          true,
+                                                                    ),
+                                                              ),
+                                                            ),
+                                                            if (isSubGroup) ...[
+                                                              const SizedBox(
+                                                                width: 8,
+                                                              ),
+                                                              const PrismBadge(
+                                                                label: '子分组',
+                                                                tone: PrismTone
+                                                                    .info,
+                                                              ),
+                                                            ],
+                                                          ],
+                                                        ),
+                                                        const SizedBox(
+                                                          height: 6,
+                                                        ),
+                                                        PrismBadge(
+                                                          label:
+                                                              '${group['instanceCount'] ?? 0} 个实例',
+                                                          tone:
+                                                              PrismTone.neutral,
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  PrismPopupMenuButton<String>(
+                                                    onSelected: (action) async {
+                                                      final groupId =
+                                                          (group['groupId'] ??
+                                                                  '')
+                                                              .toString();
+                                                      var mutated = false;
+                                                      if (action == 'rename') {
+                                                        final renameController =
+                                                            TextEditingController(
+                                                              text:
+                                                                  (group['groupName'] ??
+                                                                          '')
+                                                                      .toString(),
+                                                            );
+                                                        String? next;
+                                                        try {
+                                                          next = await showPrismDialog<String>(
+                                                            context: context,
+                                                            useRootNavigator:
+                                                                false,
+                                                            builder: (dialogContext) => PrismDialog(
+                                                              title: const Text(
+                                                                '重命名分组',
+                                                              ),
+                                                              content: PrismTextField(
+                                                                controller:
+                                                                    renameController,
+                                                              ),
+                                                              actions: [
+                                                                prism.TextButton(
+                                                                  onPressed: () =>
+                                                                      Navigator.pop(
+                                                                        dialogContext,
+                                                                      ),
+                                                                  child:
+                                                                      const Text(
+                                                                        '取消',
+                                                                      ),
+                                                                ),
+                                                                prism.FilledButton(
+                                                                  onPressed: () =>
+                                                                      Navigator.pop(
+                                                                        dialogContext,
+                                                                        renameController
+                                                                            .text
+                                                                            .trim(),
+                                                                      ),
+                                                                  child:
+                                                                      const Text(
+                                                                        '保存',
+                                                                      ),
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          );
+                                                        } finally {
+                                                          renameController
+                                                              .dispose();
+                                                        }
+                                                        if (next != null &&
+                                                            next.isNotEmpty) {
+                                                          try {
+                                                            await AppBridge.call(
+                                                              'UpdateGroup',
+                                                              [
+                                                                groupId,
+                                                                {
+                                                                  'groupName':
+                                                                      next,
+                                                                  'parentId':
+                                                                      group['parentId'] ??
+                                                                      '',
+                                                                  'sortOrder':
+                                                                      group['sortOrder'] ??
+                                                                      0,
+                                                                },
+                                                              ],
+                                                            );
+                                                            mutated = true;
+                                                          } catch (error) {
+                                                            if (context
+                                                                .mounted) {
+                                                              showPrismNotice(
+                                                                context,
+                                                                error
+                                                                    .toString(),
+                                                              );
+                                                            }
+                                                            return;
+                                                          }
+                                                        }
+                                                      } else {
+                                                        final yes =
+                                                            await showPrismConfirmDialog(
+                                                              context: context,
+                                                              title: '删除分组？',
+                                                              message:
+                                                                  '分组内的实例会变为未分组。',
+                                                              confirmLabel:
+                                                                  '删除',
+                                                              destructive: true,
+                                                            );
+                                                        if (yes) {
+                                                          try {
+                                                            await AppBridge.call(
+                                                              'DeleteGroup',
+                                                              [groupId],
+                                                            );
+                                                            mutated = true;
+                                                          } catch (error) {
+                                                            if (context
+                                                                .mounted) {
+                                                              showPrismNotice(
+                                                                context,
+                                                                error
+                                                                    .toString(),
+                                                              );
+                                                            }
+                                                            return;
+                                                          }
+                                                        }
+                                                      }
+                                                      if (!mutated) return;
+                                                      try {
+                                                        final groups =
+                                                            await AppBridge.call(
+                                                              'ListGroups',
+                                                            );
+                                                        _groups =
+                                                            (groups as List? ??
+                                                                    [])
+                                                                .whereType<
+                                                                  Map
+                                                                >()
+                                                                .map(
+                                                                  (row) =>
+                                                                      Map<
+                                                                        String,
+                                                                        dynamic
+                                                                      >.from(
+                                                                        row,
+                                                                      ),
+                                                                )
+                                                                .toList();
+                                                        await _reload();
+                                                        if (!context.mounted)
+                                                          return;
+                                                        setDialog(() {});
+                                                      } catch (error) {
+                                                        if (context.mounted) {
+                                                          showPrismNotice(
+                                                            context,
+                                                            error.toString(),
+                                                          );
+                                                        }
+                                                      }
+                                                    },
+                                                    itemBuilder: (_) => const [
+                                                      PrismMenuItem(
+                                                        value: 'rename',
+                                                        child: Text('重命名'),
+                                                      ),
+                                                      PrismMenuItem(
+                                                        value: 'delete',
+                                                        danger: true,
+                                                        child: Text('删除'),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                  ],
+                                ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            actions: [
-              prism.TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('完成'),
-              ),
-            ],
-          ),
+              actions: [
+                prism.TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('完成'),
+                ),
+              ],
+            );
+          },
         ),
       );
     } finally {
@@ -3677,72 +3806,93 @@ class _BrowserListPageState extends State<BrowserListPage> {
       context: context,
       useRootNavigator: false,
       builder: (context) => StatefulBuilder(
-        builder: (context, setDialog) => PrismDialog(
-          title: const Text('复制实例配置'),
-          content: SizedBox(
-            width: 520,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                PrismTextField(
-                  controller: controller,
-                  autofocus: true,
-                  decoration: const PrismInputDecoration(labelText: '新实例名称'),
-                ),
-                PrismDropdownField<String>(
-                  initialValue: mode,
-                  decoration: const PrismInputDecoration(labelText: '复制方式'),
-                  items: const [
-                    PrismDropdownItem(value: 'regular', child: Text('直接复制')),
-                    PrismDropdownItem(
-                      value: 'auto_fingerprint',
-                      child: Text('自动化指纹'),
+        builder: (context, setDialog) {
+          final colors = prism.Theme.of(context).colorScheme;
+          return PrismDialog(
+            title: const Text('复制实例配置'),
+            content: SizedBox(
+              width: 520,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PrismTextField(
+                    controller: controller,
+                    autofocus: true,
+                    decoration: const PrismInputDecoration(labelText: '新实例名称'),
+                  ),
+                  const SizedBox(height: 12),
+                  PrismDropdownField<String>(
+                    initialValue: mode,
+                    decoration: const PrismInputDecoration(labelText: '复制方式'),
+                    items: const [
+                      PrismDropdownItem(value: 'regular', child: Text('直接复制')),
+                      PrismDropdownItem(
+                        value: 'auto_fingerprint',
+                        child: Text('自动化指纹'),
+                      ),
+                    ],
+                    onChanged: (value) =>
+                        setDialog(() => mode = value ?? 'regular'),
+                  ),
+                  if (mode == 'auto_fingerprint') ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      '选择自动处理的指纹项目',
+                      style: prism.AppTextStyle.footnote
+                          .of(context, emphasized: true)
+                          .copyWith(color: colors.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 8),
+                    prism.Surface(
+                      color: colors.surfaceContainerLow,
+                      shape: prism.AppShape.lg,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final entry in targetLabels.entries)
+                              PrismCheckboxTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(entry.value),
+                                value: targets.contains(entry.key),
+                                onChanged: (selected) => setDialog(() {
+                                  if (selected == true) {
+                                    targets.add(entry.key);
+                                  } else {
+                                    targets.remove(entry.key);
+                                  }
+                                }),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
-                  onChanged: (value) =>
-                      setDialog(() => mode = value ?? 'regular'),
-                ),
-                if (mode == 'auto_fingerprint') ...[
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Padding(
-                      padding: EdgeInsets.only(top: 12),
-                      child: Text('选择自动处理的指纹项目'),
-                    ),
-                  ),
-                  for (final entry in targetLabels.entries)
-                    PrismCheckboxTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(entry.value),
-                      value: targets.contains(entry.key),
-                      onChanged: (selected) => setDialog(() {
-                        if (selected == true) {
-                          targets.add(entry.key);
-                        } else {
-                          targets.remove(entry.key);
-                        }
-                      }),
-                    ),
                 ],
-              ],
+              ),
             ),
-          ),
-          actions: [
-            prism.TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('取消'),
-            ),
-            prism.FilledButton(
-              onPressed: mode == 'auto_fingerprint' && targets.isEmpty
-                  ? null
-                  : () => Navigator.pop(context, {
-                      'mode': mode,
-                      'automationTargets': targets.toList(),
-                    }),
-              child: const Text('生成配置'),
-            ),
-          ],
-        ),
+            actions: [
+              prism.TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('取消'),
+              ),
+              prism.FilledButton(
+                onPressed: mode == 'auto_fingerprint' && targets.isEmpty
+                    ? null
+                    : () => Navigator.pop(context, {
+                        'mode': mode,
+                        'automationTargets': targets.toList(),
+                      }),
+                child: const Text('生成配置'),
+              ),
+            ],
+          );
+        },
       ),
     );
     if (result != null && controller.text.trim().isNotEmpty) {
@@ -3865,72 +4015,90 @@ class _BrowserListPageState extends State<BrowserListPage> {
       context: context,
       useRootNavigator: false,
       builder: (context) => StatefulBuilder(
-        builder: (context, setDialog) => PrismDialog(
-          title: Text('关键字 · ${profile['profileName'] ?? '实例'}'),
-          content: SizedBox(
-            width: 460,
-            height: 390,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('关键字用于备注账号等信息，也可以在实例列表中搜索。'),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: controllers.length,
-                    itemBuilder: (context, index) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Expanded(
-                            child: PrismTextField(
-                              controller: controllers[index],
-                              decoration: PrismInputDecoration(
-                                labelText: '关键字 ${index + 1}',
-                              ),
+        builder: (context, setDialog) {
+          final colors = prism.Theme.of(context).colorScheme;
+          return PrismDialog(
+            title: Text('关键字 · ${profile['profileName'] ?? '实例'}'),
+            content: SizedBox(
+              width: 460,
+              height: 390,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '关键字用于备注账号等信息，也可以在实例列表中搜索。',
+                    style: prism.AppTextStyle.footnote
+                        .of(context)
+                        .copyWith(color: colors.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: prism.Surface(
+                      color: colors.surfaceContainerLow,
+                      shape: prism.AppShape.lg,
+                      clipBehavior: Clip.antiAlias,
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: ListView.builder(
+                          itemCount: controllers.length,
+                          itemBuilder: (context, index) => Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Expanded(
+                                  child: PrismTextField(
+                                    controller: controllers[index],
+                                    decoration: PrismInputDecoration(
+                                      labelText: '关键字 ${index + 1}',
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                prism.IconButton(
+                                  tooltip: '移除关键字',
+                                  onPressed: () => setDialog(() {
+                                    if (controllers.length == 1) {
+                                      controllers[index].clear();
+                                    } else {
+                                      controllers.removeAt(index).dispose();
+                                    }
+                                  }),
+                                  icon: const PrismGlyph(
+                                    AntGlyphs.removeCircle,
+                                    size: 18,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          prism.IconButton(
-                            tooltip: '移除关键字',
-                            onPressed: () => setDialog(() {
-                              if (controllers.length == 1) {
-                                controllers[index].clear();
-                              } else {
-                                controllers.removeAt(index).dispose();
-                              }
-                            }),
-                            icon: const PrismGlyph(
-                              AntGlyphs.removeCircle,
-                              size: 18,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                prism.TextButton.icon(
-                  onPressed: () =>
-                      setDialog(() => controllers.add(TextEditingController())),
-                  icon: const PrismGlyph(AntGlyphs.add, size: 16),
-                  label: const Text('添加关键字'),
-                ),
-              ],
+                  const SizedBox(height: 8),
+                  prism.TextButton.icon(
+                    onPressed: () => setDialog(
+                      () => controllers.add(TextEditingController()),
+                    ),
+                    icon: const PrismGlyph(AntGlyphs.add, size: 16),
+                    label: const Text('添加关键字'),
+                  ),
+                ],
+              ),
             ),
-          ),
-          actions: [
-            prism.TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
-            ),
-            prism.FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('保存'),
-            ),
-          ],
-        ),
+            actions: [
+              prism.TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('取消'),
+              ),
+              prism.FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('保存'),
+              ),
+            ],
+          );
+        },
       ),
     );
     if (saved == true) {
@@ -3988,95 +4156,228 @@ class _BrowserListPageState extends State<BrowserListPage> {
         context: context,
         useRootNavigator: false,
         builder: (context) => StatefulBuilder(
-          builder: (context, setDialog) => PrismDialog(
-            title: Text('插件配置 · ${profile['profileName'] ?? '实例'}'),
-            content: SizedBox(
-              width: 620,
-              height: 500,
-              child: Column(
-                children: [
-                  PrismSwitchTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('手动设置本实例'),
-                    value: configured,
-                    onChanged: (value) => setDialog(() => configured = value),
-                  ),
-                  if (!configured)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          '当前继承默认安装的插件（共 $defaultCount 个）。开启手动设置后，可单独选择本实例使用的插件。',
+          builder: (context, setDialog) {
+            final colors = prism.Theme.of(context).colorScheme;
+            final extTone = PrismToneColors.of(context, PrismTone.primary);
+            final disabledTone = PrismToneColors.of(context, PrismTone.neutral);
+            return PrismDialog(
+              title: Text('插件配置 · ${profile['profileName'] ?? '实例'}'),
+              content: SizedBox(
+                width: 620,
+                height: 500,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    prism.Surface(
+                      color: colors.surfaceContainerLow,
+                      shape: prism.AppShape.lg,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 4,
+                        ),
+                        child: PrismSwitchTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('手动设置本实例'),
+                          value: configured,
+                          onChanged: (value) =>
+                              setDialog(() => configured = value),
                         ),
                       ),
                     ),
-                  const prism.Divider(),
-                  Expanded(
-                    child: extensions.isEmpty
-                        ? Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Text('还没有安装任何插件包。'),
-                                const SizedBox(height: 8),
-                                prism.TextButton(
-                                  onPressed: () =>
-                                      Navigator.pop(context, 'manage'),
-                                  child: const Text('去插件包管理安装'),
-                                ),
-                              ],
-                            ),
-                          )
-                        : ListView(
-                            children: [
-                              for (final extension in extensions)
-                                PrismCheckboxTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(
-                                    (extension['name'] ??
-                                            extension['extensionId'] ??
-                                            '')
-                                        .toString(),
+                    if (!configured) ...[
+                      const SizedBox(height: 10),
+                      PrismBanner(
+                        tone: PrismTone.info,
+                        message:
+                            '当前继承默认安装的插件（共 $defaultCount 个）。开启手动设置后，可单独选择本实例使用的插件。',
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: prism.Surface(
+                        color: colors.surfaceContainerLow,
+                        shape: prism.AppShape.lg,
+                        clipBehavior: Clip.antiAlias,
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: extensions.isEmpty
+                              ? PrismEmptyState(
+                                  glyph: AntGlyphs.extension,
+                                  title: '还没有安装任何插件包',
+                                  action: prism.TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(context, 'manage'),
+                                    child: const Text('去插件包管理安装'),
                                   ),
-                                  subtitle: Text(
-                                    '${extension['extensionId'] ?? ''}${extension['version'] == null ? '' : ' · v${extension['version']}'}${extension['enabled'] == true ? '' : ' · 全局停用'}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  value: selectedIds.contains(
-                                    extension['extensionId'],
-                                  ),
-                                  onChanged: !configured
-                                      ? null
-                                      : (value) => setDialog(() {
+                                )
+                              : ListView(
+                                  children: [
+                                    for (final extension in extensions)
+                                      Builder(
+                                        builder: (context) {
                                           final extensionId =
                                               (extension['extensionId'] ?? '')
                                                   .toString();
-                                          if (value == true) {
-                                            selectedIds.add(extensionId);
-                                          } else {
-                                            selectedIds.remove(extensionId);
+                                          final isSelected = selectedIds
+                                              .contains(extensionId);
+                                          final isEnabled =
+                                              extension['enabled'] == true;
+                                          final version =
+                                              (extension['version'] ?? '')
+                                                  .toString()
+                                                  .trim();
+                                          void toggle(bool? value) {
+                                            setDialog(() {
+                                              if (value == true) {
+                                                selectedIds.add(extensionId);
+                                              } else {
+                                                selectedIds.remove(extensionId);
+                                              }
+                                            });
                                           }
-                                        }),
+
+                                          return Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 10,
+                                            ),
+                                            child: PrismHoverCard(
+                                              radius: prism.AppCorner.lg,
+                                              lift: true,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 14,
+                                                    vertical: 12,
+                                                  ),
+                                              onPressed: !configured
+                                                  ? null
+                                                  : () => toggle(!isSelected),
+                                              child: Row(
+                                                children: [
+                                                  prism.Checkbox(
+                                                    value: isSelected,
+                                                    onChanged: !configured
+                                                        ? null
+                                                        : toggle,
+                                                  ),
+                                                  const SizedBox(width: 10),
+                                                  prism.Surface(
+                                                    color: isEnabled
+                                                        ? extTone.bg
+                                                        : disabledTone.bg,
+                                                    shape: prism.AppShape.md,
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                            8,
+                                                          ),
+                                                      child: PrismGlyph(
+                                                        AntGlyphs.extension,
+                                                        size: 16,
+                                                        color: isEnabled
+                                                            ? extTone.fg
+                                                            : disabledTone.fg,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 12),
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Text(
+                                                          (extension['name'] ??
+                                                                  extensionId)
+                                                              .toString(),
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: prism
+                                                              .AppTextStyle
+                                                              .subheadline
+                                                              .of(
+                                                                context,
+                                                                emphasized:
+                                                                    true,
+                                                              ),
+                                                        ),
+                                                        const SizedBox(
+                                                          height: 4,
+                                                        ),
+                                                        Text(
+                                                          extensionId,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: prism
+                                                              .AppTextStyle
+                                                              .caption1
+                                                              .of(context)
+                                                              .copyWith(
+                                                                color: colors
+                                                                    .onSurfaceVariant,
+                                                              ),
+                                                        ),
+                                                        if (version
+                                                                .isNotEmpty ||
+                                                            !isEnabled) ...[
+                                                          const SizedBox(
+                                                            height: 6,
+                                                          ),
+                                                          Wrap(
+                                                            spacing: 8,
+                                                            runSpacing: 6,
+                                                            children: [
+                                                              if (version
+                                                                  .isNotEmpty)
+                                                                PrismBadge(
+                                                                  label:
+                                                                      'v$version',
+                                                                  tone: PrismTone
+                                                                      .neutral,
+                                                                ),
+                                                              if (!isEnabled)
+                                                                const PrismBadge(
+                                                                  label: '全局停用',
+                                                                  tone: PrismTone
+                                                                      .warning,
+                                                                ),
+                                                            ],
+                                                          ),
+                                                        ],
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                  ],
                                 ),
-                            ],
-                          ),
-                  ),
-                ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            actions: [
-              prism.TextButton(
-                onPressed: () => Navigator.pop(context, 'cancel'),
-                child: const Text('取消'),
-              ),
-              prism.FilledButton(
-                onPressed: () => Navigator.pop(context, 'save'),
-                child: const Text('保存'),
-              ),
-            ],
-          ),
+              actions: [
+                prism.TextButton(
+                  onPressed: () => Navigator.pop(context, 'cancel'),
+                  child: const Text('取消'),
+                ),
+                prism.FilledButton(
+                  onPressed: () => Navigator.pop(context, 'save'),
+                  child: const Text('保存'),
+                ),
+              ],
+            );
+          },
         ),
       );
       if (result == 'manage') {
@@ -4170,101 +4471,130 @@ class _BrowserListPageState extends State<BrowserListPage> {
         context: context,
         useRootNavigator: false,
         builder: (context) => StatefulBuilder(
-          builder: (context, setDialog) => PrismDialog(
-            title: Text('导入 ${preview['profileCount'] ?? profiles.length} 个实例'),
-            content: SizedBox(
-              width: 620,
-              height: 460,
-              child: profiles.isEmpty
-                  ? const Center(child: Text('压缩包里没有实例'))
-                  : ListView.separated(
-                      itemCount: profiles.length,
-                      separatorBuilder: (_, __) =>
-                          const prism.Divider(height: 1),
-                      itemBuilder: (context, index) {
-                        final profile = profiles[index];
-                        final action = actions[index];
-                        final canOverwrite = profile['canOverwrite'] == true;
-                        final choices = <String>[
-                          'new',
-                          if (canOverwrite) 'overwrite',
-                          'rename',
-                        ];
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                (profile['sourceProfileName'] ?? '未命名实例')
-                                    .toString(),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              if ((profile['targetProfileName'] ?? '')
-                                  .toString()
-                                  .isNotEmpty)
-                                Text('匹配到本机实例：${profile['targetProfileName']}'),
-                              PrismDropdownField<String>(
-                                value: choices.contains(action['mode'])
-                                    ? action['mode'] as String
-                                    : 'new',
-                                items: [
-                                  const PrismDropdownItem(
-                                    value: 'new',
-                                    child: Text('新建为一个实例'),
-                                  ),
-                                  if (canOverwrite)
-                                    const PrismDropdownItem(
-                                      value: 'overwrite',
-                                      child: Text('覆盖匹配到的实例'),
+          builder: (context, setDialog) {
+            final colors = prism.Theme.of(context).colorScheme;
+            return PrismDialog(
+              title: Text('导入 ${preview['profileCount'] ?? profiles.length} 个实例'),
+              content: SizedBox(
+                width: 620,
+                height: 460,
+                child: prism.Surface(
+                  color: colors.surfaceContainerLow,
+                  shape: prism.AppShape.lg,
+                  clipBehavior: Clip.antiAlias,
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: profiles.isEmpty
+                        ? const PrismEmptyState(
+                            glyph: AntGlyphs.archive,
+                            title: '压缩包里没有实例',
+                          )
+                        : ListView.separated(
+                            itemCount: profiles.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final profile = profiles[index];
+                              final action = actions[index];
+                              final canOverwrite =
+                                  profile['canOverwrite'] == true;
+                              final choices = <String>[
+                                'new',
+                                if (canOverwrite) 'overwrite',
+                                'rename',
+                              ];
+                              final targetName =
+                                  (profile['targetProfileName'] ?? '')
+                                      .toString()
+                                      .trim();
+                              return PrismCard(
+                                margin: EdgeInsets.zero,
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      (profile['sourceProfileName'] ?? '未命名实例')
+                                          .toString(),
+                                      style: prism.AppTextStyle.subheadline.of(
+                                        context,
+                                        emphasized: true,
+                                      ),
                                     ),
-                                  const PrismDropdownItem(
-                                    value: 'rename',
-                                    child: Text('重命名后导入'),
-                                  ),
-                                ],
-                                onChanged: (value) {
-                                  if (value == null) return;
-                                  setDialog(() {
-                                    action['mode'] = value;
-                                    if (value == 'rename') {
-                                      action['profileName'] =
-                                          profile['suggestedProfileName'] ??
-                                          '${profile['sourceProfileName'] ?? '实例'}-副本';
-                                    }
-                                  });
-                                },
-                              ),
-                              if (action['mode'] == 'rename')
-                                PrismTextFormField(
-                                  key: ValueKey('rename-$index'),
-                                  initialValue: (action['profileName'] ?? '')
-                                      .toString(),
-                                  decoration: const PrismInputDecoration(
-                                    labelText: '导入后的名称',
-                                  ),
-                                  onChanged: (value) =>
-                                      action['profileName'] = value,
+                                    if (targetName.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      PrismBadge(
+                                        label: '匹配到本机实例：$targetName',
+                                        tone: PrismTone.warning,
+                                        dot: true,
+                                      ),
+                                    ],
+                                    const SizedBox(height: 10),
+                                    PrismDropdownField<String>(
+                                      value: choices.contains(action['mode'])
+                                          ? action['mode'] as String
+                                          : 'new',
+                                      items: [
+                                        const PrismDropdownItem(
+                                          value: 'new',
+                                          child: Text('新建为一个实例'),
+                                        ),
+                                        if (canOverwrite)
+                                          const PrismDropdownItem(
+                                            value: 'overwrite',
+                                            child: Text('覆盖匹配到的实例'),
+                                          ),
+                                        const PrismDropdownItem(
+                                          value: 'rename',
+                                          child: Text('重命名后导入'),
+                                        ),
+                                      ],
+                                      onChanged: (value) {
+                                        if (value == null) return;
+                                        setDialog(() {
+                                          action['mode'] = value;
+                                          if (value == 'rename') {
+                                            action['profileName'] =
+                                                profile['suggestedProfileName'] ??
+                                                '${profile['sourceProfileName'] ?? '实例'}-副本';
+                                          }
+                                        });
+                                      },
+                                    ),
+                                    if (action['mode'] == 'rename') ...[
+                                      const SizedBox(height: 10),
+                                      PrismTextFormField(
+                                        key: ValueKey('rename-$index'),
+                                        initialValue:
+                                            (action['profileName'] ?? '')
+                                                .toString(),
+                                        decoration: const PrismInputDecoration(
+                                          labelText: '导入后的名称',
+                                        ),
+                                        onChanged: (value) =>
+                                            action['profileName'] = value,
+                                      ),
+                                    ],
+                                  ],
                                 ),
-                            ],
+                              );
+                            },
                           ),
-                        );
-                      },
-                    ),
-            ),
-            actions: [
-              prism.TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('取消'),
+                  ),
+                ),
               ),
-              prism.FilledButton(
-                onPressed: () => Navigator.pop(context, actions),
-                child: const Text('继续'),
-              ),
-            ],
-          ),
+              actions: [
+                prism.TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('取消'),
+                ),
+                prism.FilledButton(
+                  onPressed: () => Navigator.pop(context, actions),
+                  child: const Text('继续'),
+                ),
+              ],
+            );
+          },
         ),
       );
       if (confirmedActions == null) return;
@@ -4324,7 +4654,15 @@ class _BrowserListPageState extends State<BrowserListPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('输入导出时设置的密码；留空可跳过登录态迁移。'),
+              Text(
+                '输入导出时设置的密码；留空可跳过登录态迁移。',
+                style: prism.AppTextStyle.footnote
+                    .of(context)
+                    .copyWith(
+                      color: prism.Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
+              const SizedBox(height: 12),
               PrismTextField(
                 controller: password,
                 obscureText: true,
@@ -4391,7 +4729,15 @@ class _BrowserListPageState extends State<BrowserListPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('可设置密码，一并迁移实例的登录态 Cookie。'),
+              Text(
+                '可设置密码，一并迁移实例的登录态 Cookie。',
+                style: prism.AppTextStyle.footnote
+                    .of(context)
+                    .copyWith(
+                      color: prism.Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
+              const SizedBox(height: 12),
               PrismTextField(
                 controller: password,
                 obscureText: true,
@@ -4568,149 +4914,232 @@ class _BrowserListPageState extends State<BrowserListPage> {
       context: context,
       useRootNavigator: false,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialog) => PrismDialog(
-          title: const Text('实例回收站'),
-          content: SizedBox(
-            width: 560,
-            height: 420,
-            child: rows.isEmpty
-                ? const PrismEmptyState(
-                    title: '回收站是空的',
-                    glyph: AntGlyphs.delete,
-                  )
-                : ListView(
-                    children: [
-                      for (final row in rows)
-                        Builder(
-                          builder: (context) {
-                            final rawDeleted = (row['deletedAt'] ?? '')
-                                .toString();
-                            final dt = DateTime.tryParse(rawDeleted)?.toLocal();
-                            String fmt(DateTime d) =>
-                                '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-                            final sub = dt == null
-                                ? rawDeleted
-                                : '删除于 ${fmt(dt)} · 自动清理 ${fmt(dt.add(const Duration(days: 3)))}';
-                            return PrismListTile(
-                              title: Text(
-                                (row['profileName'] ?? '未命名实例').toString(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: Text(
-                                sub,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              trailing: prism.TonalButtonGroup(
-                                size: prism.TonalButtonSize.section,
-                                children: [
-                                  prism.IconButton(
-                                    tooltip: '恢复',
-                                    onPressed: () async {
-                                      try {
-                                        await AppBridge.call(
-                                          'BrowserProfileRestore',
-                                          [row['profileId']],
-                                        );
-                                        rows.remove(row);
-                                        if (dialogContext.mounted) {
-                                          setDialog(() {});
-                                        }
-                                        await _reload();
-                                      } catch (error) {
-                                        if (dialogContext.mounted) {
-                                          showPrismNotice(
-                                            dialogContext,
-                                            error.toString(),
-                                          );
-                                        }
-                                      }
-                                    },
-                                    icon: const PrismGlyph(
-                                      AntGlyphs.restore,
-                                      size: 18,
+        builder: (dialogContext, setDialog) {
+          final colors = prism.Theme.of(dialogContext).colorScheme;
+          final dangerTone = PrismToneColors.of(
+            dialogContext,
+            PrismTone.danger,
+          );
+          return PrismDialog(
+            title: const Text('实例回收站'),
+            content: SizedBox(
+              width: 560,
+              height: 420,
+              child: prism.Surface(
+                color: colors.surfaceContainerLow,
+                shape: prism.AppShape.lg,
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: rows.isEmpty
+                      ? const PrismEmptyState(
+                          title: '回收站是空的',
+                          glyph: AntGlyphs.delete,
+                        )
+                      : ListView(
+                          children: [
+                            for (final row in rows)
+                              Builder(
+                                builder: (context) {
+                                  final rawDeleted = (row['deletedAt'] ?? '')
+                                      .toString();
+                                  final dt = DateTime.tryParse(
+                                    rawDeleted,
+                                  )?.toLocal();
+                                  String fmt(DateTime d) =>
+                                      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+                                  final deletedLabel = dt == null
+                                      ? rawDeleted
+                                      : '删除于 ${fmt(dt)}';
+                                  final cleanupLabel = dt == null
+                                      ? null
+                                      : '自动清理 ${fmt(dt.add(const Duration(days: 3)))}';
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 10),
+                                    child: PrismHoverCard(
+                                      radius: prism.AppCorner.lg,
+                                      lift: true,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 12,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          prism.Surface(
+                                            color: dangerTone.bg,
+                                            shape: prism.AppShape.md,
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(8),
+                                              child: PrismGlyph(
+                                                AntGlyphs.delete,
+                                                size: 16,
+                                                color: dangerTone.fg,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  (row['profileName'] ??
+                                                          '未命名实例')
+                                                      .toString(),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: prism
+                                                      .AppTextStyle.subheadline
+                                                      .of(
+                                                        context,
+                                                        emphasized: true,
+                                                      ),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  deletedLabel,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: prism
+                                                      .AppTextStyle.caption1
+                                                      .of(context)
+                                                      .copyWith(
+                                                        color: colors
+                                                            .onSurfaceVariant,
+                                                      ),
+                                                ),
+                                                if (cleanupLabel != null) ...[
+                                                  const SizedBox(height: 6),
+                                                  PrismBadge(
+                                                    label: cleanupLabel,
+                                                    tone: PrismTone.warning,
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          prism.TonalButtonGroup(
+                                            size: prism.TonalButtonSize.section,
+                                            children: [
+                                              prism.IconButton(
+                                                tooltip: '恢复',
+                                                onPressed: () async {
+                                                  try {
+                                                    await AppBridge.call(
+                                                      'BrowserProfileRestore',
+                                                      [row['profileId']],
+                                                    );
+                                                    rows.remove(row);
+                                                    if (dialogContext.mounted) {
+                                                      setDialog(() {});
+                                                    }
+                                                    await _reload();
+                                                  } catch (error) {
+                                                    if (dialogContext.mounted) {
+                                                      showPrismNotice(
+                                                        dialogContext,
+                                                        error.toString(),
+                                                      );
+                                                    }
+                                                  }
+                                                },
+                                                icon: const PrismGlyph(
+                                                  AntGlyphs.restore,
+                                                  size: 18,
+                                                ),
+                                              ),
+                                              prism.IconButton(
+                                                tooltip: '彻底删除',
+                                                onPressed: () async {
+                                                  final yes =
+                                                      await showPrismConfirmDialog(
+                                                        context: dialogContext,
+                                                        title: '彻底删除实例？',
+                                                        message:
+                                                            '将永久删除该实例的配置、用户数据目录、快照、启动码与插件绑定，此操作无法撤销。',
+                                                        confirmLabel: '彻底删除',
+                                                        destructive: true,
+                                                      );
+                                                  if (!yes) return;
+                                                  try {
+                                                    await AppBridge.call(
+                                                      'BrowserProfilePermanentlyDelete',
+                                                      [row['profileId']],
+                                                    );
+                                                    rows.remove(row);
+                                                    if (!dialogContext.mounted)
+                                                      return;
+                                                    setDialog(() {});
+                                                  } catch (error) {
+                                                    if (dialogContext.mounted) {
+                                                      showPrismNotice(
+                                                        dialogContext,
+                                                        error.toString(),
+                                                      );
+                                                    }
+                                                  }
+                                                },
+                                                icon: const PrismGlyph(
+                                                  AntGlyphs.delete,
+                                                  size: 18,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                  prism.IconButton(
-                                    tooltip: '彻底删除',
-                                    onPressed: () async {
-                                      final yes = await showPrismConfirmDialog(
-                                        context: dialogContext,
-                                        title: '彻底删除实例？',
-                                        message:
-                                            '将永久删除该实例的配置、用户数据目录、快照、启动码与插件绑定，此操作无法撤销。',
-                                        confirmLabel: '彻底删除',
-                                        destructive: true,
-                                      );
-                                      if (!yes) return;
-                                      try {
-                                        await AppBridge.call(
-                                          'BrowserProfilePermanentlyDelete',
-                                          [row['profileId']],
-                                        );
-                                        rows.remove(row);
-                                        if (!dialogContext.mounted) return;
-                                        setDialog(() {});
-                                      } catch (error) {
-                                        if (dialogContext.mounted) {
-                                          showPrismNotice(
-                                            dialogContext,
-                                            error.toString(),
-                                          );
-                                        }
-                                      }
-                                    },
-                                    icon: const PrismGlyph(
-                                      AntGlyphs.delete,
-                                      size: 18,
-                                    ),
-                                  ),
-                                ],
+                                  );
+                                },
                               ),
-                            );
-                          },
+                          ],
                         ),
-                    ],
-                  ),
-          ),
-          actions: [
-            prism.TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('关闭'),
+                ),
+              ),
             ),
-            if (rows.isNotEmpty)
+            actions: [
               prism.TextButton(
-                onPressed: () async {
-                  final yes = await showPrismConfirmDialog(
-                    context: dialogContext,
-                    title: '清理过期实例？',
-                    message: '只会永久删除已超过保留期的实例。',
-                    confirmLabel: '清理',
-                  );
-                  if (yes) {
-                    try {
-                      await AppBridge.call('BrowserProfileTrashCleanup');
-                      final refreshed = await AppBridge.call(
-                        'BrowserProfileTrashList',
-                      );
-                      rows = (refreshed as List? ?? [])
-                          .whereType<Map>()
-                          .map((item) => Map<String, dynamic>.from(item))
-                          .toList();
-                      if (!dialogContext.mounted) return;
-                      setDialog(() {});
-                    } catch (error) {
-                      if (dialogContext.mounted) {
-                        showPrismNotice(dialogContext, error.toString());
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('关闭'),
+              ),
+              if (rows.isNotEmpty)
+                prism.TextButton(
+                  onPressed: () async {
+                    final yes = await showPrismConfirmDialog(
+                      context: dialogContext,
+                      title: '清理过期实例？',
+                      message: '只会永久删除已超过保留期的实例。',
+                      confirmLabel: '清理',
+                    );
+                    if (yes) {
+                      try {
+                        await AppBridge.call('BrowserProfileTrashCleanup');
+                        final refreshed = await AppBridge.call(
+                          'BrowserProfileTrashList',
+                        );
+                        rows = (refreshed as List? ?? [])
+                            .whereType<Map>()
+                            .map((item) => Map<String, dynamic>.from(item))
+                            .toList();
+                        if (!dialogContext.mounted) return;
+                        setDialog(() {});
+                      } catch (error) {
+                        if (dialogContext.mounted) {
+                          showPrismNotice(dialogContext, error.toString());
+                        }
                       }
                     }
-                  }
-                },
-                child: const Text('清理过期实例'),
-              ),
-          ],
-        ),
+                  },
+                  child: const Text('清理过期实例'),
+                ),
+            ],
+          );
+        },
       ),
     );
   }

@@ -189,7 +189,9 @@ class _CoresPageState extends State<CoresPage> {
       context: context,
       useRootNavigator: false,
       builder: (context) => StatefulBuilder(
-        builder: (context, setDialog) => PrismDialog(
+        builder: (context, setDialog) {
+          final colors = prism.Theme.of(context).colorScheme;
+          return PrismDialog(
           title: const Text('浏览器全局设置'),
           content: SizedBox(
             width: 560,
@@ -263,19 +265,29 @@ class _CoresPageState extends State<CoresPage> {
                         setDialog(() => connectorType = value ?? 'xray'),
                   ),
                   const SizedBox(height: 12),
-                  PrismSwitchTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('轻启动模式'),
-                    subtitle: const Text('先启动空白页，准备好后再打开默认页面'),
-                    value: lightStart,
-                    onChanged: (value) => setDialog(() => lightStart = value),
-                  ),
-                  PrismSwitchTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('恢复上次打开的标签页'),
-                    value: restoreSession,
-                    onChanged: (value) =>
-                        setDialog(() => restoreSession = value),
+                  prism.Surface(
+                    color: colors.surfaceContainerLow,
+                    shape: prism.AppShape.lg,
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        PrismSwitchTile(
+                          title: const Text('轻启动模式'),
+                          subtitle: const Text('先启动空白页，准备好后再打开默认页面'),
+                          value: lightStart,
+                          onChanged: (value) =>
+                              setDialog(() => lightStart = value),
+                        ),
+                        const prism.Divider(height: 1),
+                        PrismSwitchTile(
+                          title: const Text('恢复上次打开的标签页'),
+                          value: restoreSession,
+                          onChanged: (value) =>
+                              setDialog(() => restoreSession = value),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 12),
                   PrismTextField(
@@ -356,7 +368,8 @@ class _CoresPageState extends State<CoresPage> {
               child: const Text('保存'),
             ),
           ],
-        ),
+        );
+        },
       ),
     );
     root.dispose();
@@ -843,14 +856,44 @@ class _CoresPageState extends State<CoresPage> {
                       ],
                     ),
                     if (recommendation.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        '已匹配 ${recommendation['assetName']}（${recommendation['releaseTag']}）',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: prism.AppTextStyle.caption1
-                            .of(dialogContext)
-                            .copyWith(color: colors.onSurfaceVariant),
+                      const SizedBox(height: 10),
+                      prism.Surface(
+                        color: colors.surfaceContainerLow,
+                        shape: prism.AppShape.md,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            children: [
+                              PrismGlyph(
+                                AntGlyphs.sparkles,
+                                size: 15,
+                                color: colors.primary,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '已匹配 ${recommendation['assetName']}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: prism.AppTextStyle.caption1
+                                      .of(dialogContext)
+                                      .copyWith(color: colors.onSurfaceVariant),
+                                ),
+                              ),
+                              if ((recommendation['releaseTag'] ?? '')
+                                  .isNotEmpty) ...[
+                                const SizedBox(width: 8),
+                                PrismBadge(
+                                  label: recommendation['releaseTag']!,
+                                  tone: PrismTone.info,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
                     ],
                     if (recommendationError.isNotEmpty) ...[
@@ -1481,33 +1524,43 @@ class _CoresPageState extends State<CoresPage> {
             expanded: _settingsExpanded,
             child: Padding(
               padding: const EdgeInsets.only(top: 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  kvRow('用户数据目录', userDataRoot.isEmpty ? '默认目录' : userDataRoot),
-                  kvRow(
-                    '默认启动页',
-                    startUrls.isEmpty ? '未配置' : startUrls.join(' · '),
+              child: prism.Surface(
+                color: colors.surfaceContainerLow,
+                shape: prism.AppShape.lg,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
                   ),
-                  kvRow(
-                    '自定义桥接 DNS',
-                    bridgeCustomDns.isEmpty
-                        ? '跟随节点/订阅 DNS'
-                        : bridgeCustomDns.replaceAll('\n', ' · '),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      kvRow('用户数据目录', userDataRoot.isEmpty ? '默认目录' : userDataRoot),
+                      kvRow(
+                        '默认启动页',
+                        startUrls.isEmpty ? '未配置' : startUrls.join(' · '),
+                      ),
+                      kvRow(
+                        '自定义桥接 DNS',
+                        bridgeCustomDns.isEmpty
+                            ? '跟随节点/订阅 DNS'
+                            : bridgeCustomDns.replaceAll('\n', ' · '),
+                      ),
+                      kvRow(
+                        '默认指纹参数',
+                        fingerprintArgs.isEmpty
+                            ? '未配置'
+                            : '${fingerprintArgs.length} 项（${fingerprintArgs.take(2).join(', ')}${fingerprintArgs.length > 2 ? '…' : ''}）',
+                      ),
+                      kvRow(
+                        '默认启动参数',
+                        launchArgs.isEmpty
+                            ? '未配置'
+                            : '${launchArgs.length} 项（${launchArgs.take(2).join(', ')}${launchArgs.length > 2 ? '…' : ''}）',
+                      ),
+                    ],
                   ),
-                  kvRow(
-                    '默认指纹参数',
-                    fingerprintArgs.isEmpty
-                        ? '未配置'
-                        : '${fingerprintArgs.length} 项（${fingerprintArgs.take(2).join(', ')}${fingerprintArgs.length > 2 ? '…' : ''}）',
-                  ),
-                  kvRow(
-                    '默认启动参数',
-                    launchArgs.isEmpty
-                        ? '未配置'
-                        : '${launchArgs.length} 项（${launchArgs.take(2).join(', ')}${launchArgs.length > 2 ? '…' : ''}）',
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -1576,9 +1629,14 @@ class _CoresPageState extends State<CoresPage> {
             onPressed: _busy ? null : () => _delete(core),
           ),
       ],
-      child: PrismCard(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        child: Row(
+      child: PrismHoverGlow(
+        radius: prism.AppCorner.lg,
+        child: prism.Surface(
+          color: colors.surfaceContainerLow,
+          shape: prism.AppShape.lg,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+            child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             prism.Surface(
@@ -1715,6 +1773,8 @@ class _CoresPageState extends State<CoresPage> {
               ],
             ),
           ],
+        ),
+          ),
         ),
       ),
     );

@@ -515,13 +515,27 @@ class _DocsPageState extends State<DocsPage> {
                                 ),
                                 if (section.id == 'tutorial-skill') ...[
                                   const SizedBox(height: 18),
-                                  PrismSectionCard(
-                                    padding: EdgeInsets.zero,
+                                  prism.Surface(
+                                    color: colors.surfaceContainerLow,
+                                    shape: prism.AppShape.lg,
                                     child: PrismListTile(
-                                      leading: PrismGlyph(
-                                        AntGlyphs.folder,
-                                        size: 20,
-                                        color: colors.primary,
+                                      leading: prism.Surface(
+                                        color: PrismToneColors.of(
+                                          context,
+                                          PrismTone.primary,
+                                        ).bg,
+                                        shape: prism.AppShape.md,
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(8),
+                                          child: PrismGlyph(
+                                            AntGlyphs.folder,
+                                            size: 18,
+                                            color: PrismToneColors.of(
+                                              context,
+                                              PrismTone.primary,
+                                            ).fg,
+                                          ),
+                                        ),
                                       ),
                                       title: const Text('打开项目根目录'),
                                       subtitle: const Text(
@@ -861,29 +875,72 @@ class _DocsMarkdown extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (endpoints.length > 1)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: PrismPopupMenuButton<GlobalKey>(
-              tooltip: '跳转到端点',
-              icon: const PrismGlyph(AntGlyphs.api, size: 18),
-              itemBuilder: (_) => [
-                for (final entry in endpoints.entries)
-                  PrismMenuItem(
-                    value: entry.key,
-                    child: Text(entry.value.label),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: prism.PopupAnchor(
+                targetBuilder: (open) => prism.Tooltip(
+                  message: '跳转到端点',
+                  child: prism.PressRegion(
+                    onTap: open,
+                    shape: prism.AppShape.full,
+                    child: prism.Surface(
+                      color: colors.surfaceContainerLow,
+                      shape: prism.AppShape.full,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            PrismGlyph(
+                              AntGlyphs.api,
+                              size: 15,
+                              color: colors.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '快速跳转端点 (${endpoints.length})',
+                              style: prism.AppTextStyle.caption1.of(
+                                context,
+                                emphasized: true,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            PrismGlyph(
+                              AntGlyphs.chevronDown,
+                              size: 14,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-              ],
-              onSelected: (key) {
-                final docId = endpoints[key]?.docId;
-                if (docId != null) {
-                  onEndpointSelected(docId);
-                } else {
-                  final target = key.currentContext;
-                  if (target != null) {
-                    Scrollable.ensureVisible(target, alignment: 0.04);
-                  }
-                }
-              },
+                ),
+                popupBuilder: (context) => prism.PopupMenu(
+                  items: [
+                    for (final entry in endpoints.entries)
+                      prism.PopupMenuItem(
+                        label: entry.value.label,
+                        onPressed: () {
+                          final docId = entry.value.docId;
+                          if (docId != null) {
+                            onEndpointSelected(docId);
+                          } else {
+                            final target = entry.key.currentContext;
+                            if (target != null) {
+                              Scrollable.ensureVisible(target, alignment: 0.04);
+                            }
+                          }
+                        },
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
         ...children,
@@ -1170,10 +1227,9 @@ class _LaunchApiDemoPanelState extends State<_LaunchApiDemoPanel> {
                           Expanded(
                             child: prism.SelectableText(
                               _cdpUrl,
-                              style: const TextStyle(
-                                fontFamily: prismMonoFontFamily,
-                                fontSize: 12.5,
-                              ),
+                              style: prism.AppTextStyle.footnote
+                                  .of(context)
+                                  .copyWith(fontFamily: prismMonoFontFamily),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -1217,11 +1273,12 @@ class _LaunchApiDemoPanelState extends State<_LaunchApiDemoPanel> {
                                 for (final log in _logs)
                                   prism.SelectableText(
                                     log,
-                                    style: const TextStyle(
-                                      fontFamily: prismMonoFontFamily,
-                                      fontSize: 12,
-                                      height: 1.5,
-                                    ),
+                                    style: prism.AppTextStyle.caption2
+                                        .of(context)
+                                        .copyWith(
+                                          fontFamily: prismMonoFontFamily,
+                                          height: 1.5,
+                                        ),
                                   ),
                               ],
                             ),

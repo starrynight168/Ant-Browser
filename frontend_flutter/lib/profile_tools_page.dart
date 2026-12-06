@@ -930,21 +930,54 @@ class _BrowserProfileToolsPageState extends State<BrowserProfileToolsPage> {
                                     child: prism.Surface(
                                       color: colors.surfaceContainerLow,
                                       shape: prism.AppShape.lg,
-                                      child: PrismListTile(
-                                        leading: const PrismGlyph(
-                                          AntGlyphs.globe,
-                                          size: 17,
-                                        ),
-                                        title: Text(
-                                          (tab['title'] ?? '新标签页').toString(),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        subtitle: Text(
-                                          (tab['url'] ?? '').toString(),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
+                                      child: Builder(
+                                        builder: (context) {
+                                          final tabTone = PrismToneColors.of(
+                                            context,
+                                            PrismTone.info,
+                                          );
+                                          return PrismListTile(
+                                            leading: prism.Surface(
+                                              color: tabTone.bg,
+                                              shape: prism.AppShape.md,
+                                              child: SizedBox(
+                                                width: 32,
+                                                height: 32,
+                                                child: Center(
+                                                  child: PrismGlyph(
+                                                    AntGlyphs.globe,
+                                                    size: 16,
+                                                    color: tabTone.fg,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            title: Text(
+                                              (tab['title'] ?? '新标签页')
+                                                  .toString(),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: prism
+                                                  .AppTextStyle
+                                                  .subheadline
+                                                  .of(
+                                                    context,
+                                                    emphasized: true,
+                                                  ),
+                                            ),
+                                            subtitle: Text(
+                                              (tab['url'] ?? '').toString(),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: prism.AppTextStyle.caption1
+                                                  .of(context)
+                                                  .copyWith(
+                                                    color:
+                                                        colors.onSurfaceVariant,
+                                                  ),
+                                            ),
+                                          );
+                                        },
                                       ),
                                     ),
                                   ),
@@ -985,319 +1018,465 @@ class _BrowserProfileToolsPageState extends State<BrowserProfileToolsPage> {
                         ),
                       ),
                       Expanded(
-                        child: _snapshots.isEmpty
-                            ? const PrismEmptyState(
-                                glyph: AntGlyphs.archive,
-                                title: '暂无数据快照',
-                              )
-                            : ListView(
-                                padding: kPrismListPadding,
-                                children: [
-                                  for (final snapshot in _snapshots)
-                                    PrismCard(
-                                      margin: const EdgeInsets.only(bottom: 14),
-                                      child: PrismListTile(
-                                        leading: const PrismGlyph(
-                                          AntGlyphs.archive,
-                                          size: 18,
-                                        ),
-                                        title: Text(
-                                          (snapshot['name'] ?? '未命名快照')
-                                              .toString(),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: prism.AppTextStyle.subheadline
-                                              .of(context, emphasized: true),
-                                        ),
-                                        subtitle: Text(
-                                          '${formatDateTime(snapshot['createdAt'], includeSeconds: false, returnRawOnInvalid: true)} · '
-                                          '${formatByteSize(((snapshot['sizeMB'] is num) ? (snapshot['sizeMB'] as num).toDouble() : double.tryParse('${snapshot['sizeMB'] ?? ''}') ?? 0.0) * 1024 * 1024)}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        trailing: prism.TonalButtonGroup(
-                                          size: prism.TonalButtonSize.section,
-                                          children: [
-                                            prism.IconButton(
-                                              tooltip: '恢复快照',
-                                              onPressed:
-                                                  !_running && _busy.isEmpty
-                                                  ? () => _restoreSnapshot(
-                                                      snapshot,
-                                                    )
-                                                  : null,
-                                              icon: const PrismGlyph(
-                                                AntGlyphs.restore,
-                                                size: 17,
-                                              ),
-                                            ),
-                                            prism.IconButton(
-                                              tooltip: '删除快照',
-                                              onPressed: _busy.isEmpty
-                                                  ? () => _deleteSnapshot(
-                                                      snapshot,
-                                                    )
-                                                  : null,
-                                              icon: PrismGlyph(
-                                                AntGlyphs.delete,
-                                                size: 17,
-                                                color: colors.error,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
+                        child: PrismHoverCard(
+                          lift: true,
+                          radius: prism.AppCorner.xl,
+                          padding: EdgeInsets.zero,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              prism.InfoHeader(
+                                info: const prism.Info(
+                                  label: '数据快照',
+                                  glyph: AntGlyphs.archive,
+                                ),
+                                actions: [
+                                  PrismBadge(
+                                    label: '${_snapshots.length} 项',
+                                    tone: _snapshots.isEmpty
+                                        ? PrismTone.neutral
+                                        : PrismTone.primary,
+                                  ),
                                 ],
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  12,
+                                  14,
+                                  10,
+                                ),
                               ),
+                              const prism.Divider(height: 1),
+                              Expanded(
+                                child: _snapshots.isEmpty
+                                    ? const PrismEmptyState(
+                                        glyph: AntGlyphs.archive,
+                                        title: '暂无数据快照',
+                                      )
+                                    : ListView.separated(
+                                        padding: kPrismListPadding,
+                                        itemCount: _snapshots.length,
+                                        separatorBuilder: (_, __) =>
+                                            const SizedBox(height: 12),
+                                        itemBuilder: (context, index) {
+                                          final snapshot = _snapshots[index];
+                                          final archiveTone =
+                                              PrismToneColors.of(
+                                                context,
+                                                PrismTone.info,
+                                              );
+                                          return PrismHoverGlow(
+                                            radius: prism.AppCorner.lg,
+                                            child: prism.Surface(
+                                              color: colors.surfaceContainerLow,
+                                              shape: prism.AppShape.lg,
+                                              child: PrismListTile(
+                                                leading: prism.Surface(
+                                                  color: archiveTone.bg,
+                                                  shape: prism.AppShape.md,
+                                                  child: SizedBox(
+                                                    width: 36,
+                                                    height: 36,
+                                                    child: Center(
+                                                      child: PrismGlyph(
+                                                        AntGlyphs.archive,
+                                                        size: 18,
+                                                        color: archiveTone.fg,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                                title: Text(
+                                                  (snapshot['name'] ?? '未命名快照')
+                                                      .toString(),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: prism
+                                                      .AppTextStyle
+                                                      .subheadline
+                                                      .of(
+                                                        context,
+                                                        emphasized: true,
+                                                      ),
+                                                ),
+                                                subtitle: Text(
+                                                  '${formatDateTime(snapshot['createdAt'], includeSeconds: false, returnRawOnInvalid: true)} · '
+                                                  '${formatByteSize(((snapshot['sizeMB'] is num) ? (snapshot['sizeMB'] as num).toDouble() : double.tryParse('${snapshot['sizeMB'] ?? ''}') ?? 0.0) * 1024 * 1024)}',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: prism
+                                                      .AppTextStyle
+                                                      .caption1
+                                                      .of(context)
+                                                      .copyWith(
+                                                        color: colors
+                                                            .onSurfaceVariant,
+                                                      ),
+                                                ),
+                                                trailing:
+                                                    prism.TonalButtonGroup(
+                                                      size: prism
+                                                          .TonalButtonSize
+                                                          .section,
+                                                      children: [
+                                                        prism.IconButton(
+                                                          tooltip: '恢复快照',
+                                                          onPressed:
+                                                              !_running &&
+                                                                  _busy.isEmpty
+                                                              ? () =>
+                                                                    _restoreSnapshot(
+                                                                      snapshot,
+                                                                    )
+                                                              : null,
+                                                          icon:
+                                                              const PrismGlyph(
+                                                                AntGlyphs
+                                                                    .restore,
+                                                                size: 17,
+                                                              ),
+                                                        ),
+                                                        prism.IconButton(
+                                                          tooltip: '删除快照',
+                                                          onPressed:
+                                                              _busy.isEmpty
+                                                              ? () =>
+                                                                    _deleteSnapshot(
+                                                                      snapshot,
+                                                                    )
+                                                              : null,
+                                                          icon: PrismGlyph(
+                                                            AntGlyphs.delete,
+                                                            size: 17,
+                                                            color: colors.error,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                  _ => Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SizedBox(height: 16),
-                      PrismSearchBar(
-                        controller: _cookieFilter,
-                        hintText: '按域名过滤 Cookie...',
-                        onChanged: (_) => setState(() {}),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 14, bottom: 14),
-                        child: Wrap(
-                          spacing: 12,
-                          runSpacing: 10,
-                          children: [
-                            prism.OutlinedButton.icon(
-                              onPressed: _debugReady && _busy.isEmpty
-                                  ? _loadCookies
-                                  : null,
-                              icon: const PrismGlyph(
-                                AntGlyphs.refresh,
-                                size: 15,
-                              ),
-                              label: const Text('读取'),
+                  _ => Builder(
+                    builder: (context) {
+                      final query = _cookieFilter.text.trim().toLowerCase();
+                      final filteredCookies = _cookies.where((cookie) {
+                        return query.isEmpty ||
+                            (cookie['domain'] ?? '')
+                                .toString()
+                                .toLowerCase()
+                                .contains(query);
+                      }).toList();
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SizedBox(height: 16),
+                          PrismHoverCard(
+                            lift: true,
+                            radius: prism.AppCorner.xl,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
                             ),
-                            prism.OutlinedButton.icon(
-                              onPressed: _debugReady && _busy.isEmpty
-                                  ? _exportCookies
-                                  : null,
-                              icon: const PrismGlyph(
-                                AntGlyphs.download,
-                                size: 15,
-                              ),
-                              label: const Text('导出 Netscape'),
-                            ),
-                            prism.OutlinedButton.icon(
-                              onPressed: _debugReady && _busy.isEmpty
-                                  ? _importCookies
-                                  : null,
-                              icon: const PrismGlyph(
-                                AntGlyphs.upload,
-                                size: 15,
-                              ),
-                              label: const Text('导入 JSON'),
-                            ),
-                            prism.TextButton.icon(
-                              onPressed: _debugReady && _busy.isEmpty
-                                  ? _clearCookies
-                                  : null,
-                              icon: PrismGlyph(
-                                AntGlyphs.delete,
-                                size: 15,
-                                color: _debugReady ? colors.error : null,
-                              ),
-                              label: const Text('清空'),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (_cookieExport.isNotEmpty) ...[
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '导出的 Netscape Cookie',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: prism.AppTextStyle.footnote.of(
-                                  context,
-                                  emphasized: true,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                PrismSearchBar(
+                                  controller: _cookieFilter,
+                                  hintText: '按域名过滤 Cookie...',
+                                  onChanged: (_) => setState(() {}),
                                 ),
-                              ),
+                                const SizedBox(height: 12),
+                                Wrap(
+                                  spacing: 12,
+                                  runSpacing: 10,
+                                  children: [
+                                    prism.OutlinedButton.icon(
+                                      onPressed: _debugReady && _busy.isEmpty
+                                          ? _loadCookies
+                                          : null,
+                                      icon: const PrismGlyph(
+                                        AntGlyphs.refresh,
+                                        size: 15,
+                                      ),
+                                      label: const Text('读取'),
+                                    ),
+                                    prism.OutlinedButton.icon(
+                                      onPressed: _debugReady && _busy.isEmpty
+                                          ? _exportCookies
+                                          : null,
+                                      icon: const PrismGlyph(
+                                        AntGlyphs.download,
+                                        size: 15,
+                                      ),
+                                      label: const Text('导出 Netscape'),
+                                    ),
+                                    prism.OutlinedButton.icon(
+                                      onPressed: _debugReady && _busy.isEmpty
+                                          ? _importCookies
+                                          : null,
+                                      icon: const PrismGlyph(
+                                        AntGlyphs.upload,
+                                        size: 15,
+                                      ),
+                                      label: const Text('导入 JSON'),
+                                    ),
+                                    prism.TextButton.icon(
+                                      onPressed: _debugReady && _busy.isEmpty
+                                          ? _clearCookies
+                                          : null,
+                                      icon: PrismGlyph(
+                                        AntGlyphs.delete,
+                                        size: 15,
+                                        color: _debugReady
+                                            ? colors.error
+                                            : null,
+                                      ),
+                                      label: const Text('清空'),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 8),
-                            prism.OutlinedButton.icon(
-                              onPressed: _saveCookieExportToFile,
-                              icon: const PrismGlyph(AntGlyphs.save, size: 14),
-                              label: const Text('保存到文件'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        PrismCodeSurface(
-                          code: _cookieExport,
-                          language: 'netscape',
-                          maxHeight: 150,
-                          showCopy: true,
-                        ),
-                        const SizedBox(height: 14),
-                      ],
-                      Expanded(
-                        child: !_running
-                            ? const PrismEmptyState(
-                                glyph: AntGlyphs.shield,
-                                title: '实例未启动',
-                              )
-                            : !_debugReady
-                            ? const PrismEmptyState(
-                                glyph: AntGlyphs.pending,
-                                title: '等待调试端口就绪',
-                              )
-                            : _cookies.isEmpty
-                            ? PrismEmptyState(
-                                glyph: AntGlyphs.shield,
-                                title: '暂无 Cookie',
-                                action: prism.OutlinedButton.icon(
-                                  onPressed: _busy.isEmpty
-                                      ? _loadCookies
-                                      : null,
-                                  icon: const PrismGlyph(
-                                    AntGlyphs.refresh,
-                                    size: 15,
+                          ),
+                          const SizedBox(height: 14),
+                          if (_cookieExport.isNotEmpty) ...[
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '导出的 Netscape Cookie',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: prism.AppTextStyle.footnote.of(
+                                      context,
+                                      emphasized: true,
+                                    ),
                                   ),
-                                  label: const Text('重新读取'),
                                 ),
-                              )
-                            : Builder(
-                                builder: (context) {
-                                  final query = _cookieFilter.text
-                                      .trim()
-                                      .toLowerCase();
-                                  final cookies = _cookies.where((cookie) {
-                                    return query.isEmpty ||
-                                        (cookie['domain'] ?? '')
-                                            .toString()
-                                            .toLowerCase()
-                                            .contains(query);
-                                  }).toList();
-                                  if (cookies.isEmpty) {
-                                    return const PrismEmptyState(
-                                      glyph: AntGlyphs.search,
-                                      title: '没有匹配的 Cookie',
-                                    );
-                                  }
-                                  // 列表外层单个 SelectionArea 覆盖全部条目，
-                                  // Cookie value 改用普通 Text 避免手势区域碎片化。
-                                  return RepaintBoundary(
-                                    child: prism.SelectionArea(
-                                      child: ListView(
-                                        padding: kPrismListPadding,
-                                        children: [
-                                          for (final cookie in cookies)
-                                            PrismCard(
-                                              margin: const EdgeInsets.only(
-                                                bottom: 14,
+                                const SizedBox(width: 8),
+                                prism.OutlinedButton.icon(
+                                  onPressed: _saveCookieExportToFile,
+                                  icon: const PrismGlyph(
+                                    AntGlyphs.save,
+                                    size: 14,
+                                  ),
+                                  label: const Text('保存到文件'),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            PrismCodeSurface(
+                              code: _cookieExport,
+                              language: 'netscape',
+                              maxHeight: 150,
+                              showCopy: true,
+                            ),
+                            const SizedBox(height: 14),
+                          ],
+                          Expanded(
+                            child: PrismHoverCard(
+                              lift: true,
+                              radius: prism.AppCorner.xl,
+                              padding: EdgeInsets.zero,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  prism.InfoHeader(
+                                    info: const prism.Info(
+                                      label: 'Cookie 列表',
+                                      glyph: AntGlyphs.shield,
+                                    ),
+                                    actions: [
+                                      PrismBadge(
+                                        label: '${filteredCookies.length} 项',
+                                        tone: filteredCookies.isEmpty
+                                            ? PrismTone.neutral
+                                            : PrismTone.primary,
+                                      ),
+                                    ],
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      12,
+                                      14,
+                                      10,
+                                    ),
+                                  ),
+                                  const prism.Divider(height: 1),
+                                  Expanded(
+                                    child: !_running
+                                        ? const PrismEmptyState(
+                                            glyph: AntGlyphs.shield,
+                                            title: '实例未启动',
+                                          )
+                                        : !_debugReady
+                                        ? const PrismEmptyState(
+                                            glyph: AntGlyphs.pending,
+                                            title: '等待调试端口就绪',
+                                          )
+                                        : _cookies.isEmpty
+                                        ? PrismEmptyState(
+                                            glyph: AntGlyphs.shield,
+                                            title: '暂无 Cookie',
+                                            action: prism.OutlinedButton.icon(
+                                              onPressed: _busy.isEmpty
+                                                  ? _loadCookies
+                                                  : null,
+                                              icon: const PrismGlyph(
+                                                AntGlyphs.refresh,
+                                                size: 15,
                                               ),
-                                              child: Padding(
-                                                padding: const EdgeInsets.all(
-                                                  16,
-                                                ),
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Row(
-                                                      children: [
-                                                        Expanded(
-                                                          child: Text(
-                                                            (cookie['name'] ??
-                                                                    '')
-                                                                .toString(),
-                                                            maxLines: 1,
+                                              label: const Text('重新读取'),
+                                            ),
+                                          )
+                                        : filteredCookies.isEmpty
+                                        ? const PrismEmptyState(
+                                            glyph: AntGlyphs.search,
+                                            title: '没有匹配的 Cookie',
+                                          )
+                                        // 列表外层单个 SelectionArea 覆盖全部条目，
+                                        // Cookie value 改用普通 Text 避免手势区域碎片化。
+                                        : RepaintBoundary(
+                                            child: prism.SelectionArea(
+                                              child: ListView.separated(
+                                                padding: kPrismListPadding,
+                                                itemCount:
+                                                    filteredCookies.length,
+                                                separatorBuilder: (_, __) =>
+                                                    const SizedBox(height: 12),
+                                                itemBuilder: (context, index) {
+                                                  final cookie =
+                                                      filteredCookies[index];
+                                                  return prism.Surface(
+                                                    color: colors
+                                                        .surfaceContainerLow,
+                                                    shape: prism.AppShape.lg,
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                            16,
+                                                          ),
+                                                      child: Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          Row(
+                                                            children: [
+                                                              Expanded(
+                                                                child: Text(
+                                                                  (cookie['name'] ??
+                                                                          '')
+                                                                      .toString(),
+                                                                  maxLines: 1,
+                                                                  overflow:
+                                                                      TextOverflow
+                                                                          .ellipsis,
+                                                                  style: prism
+                                                                      .AppTextStyle
+                                                                      .subheadline
+                                                                      .of(
+                                                                        context,
+                                                                        emphasized:
+                                                                            true,
+                                                                      ),
+                                                                ),
+                                                              ),
+                                                              if (cookie['httpOnly'] ==
+                                                                  true)
+                                                                const Padding(
+                                                                  padding:
+                                                                      EdgeInsets.only(
+                                                                        left: 6,
+                                                                      ),
+                                                                  child: PrismBadge(
+                                                                    label:
+                                                                        'HttpOnly',
+                                                                    tone: PrismTone
+                                                                        .info,
+                                                                  ),
+                                                                ),
+                                                              if (cookie['secure'] ==
+                                                                  true)
+                                                                const Padding(
+                                                                  padding:
+                                                                      EdgeInsets.only(
+                                                                        left: 6,
+                                                                      ),
+                                                                  child: PrismBadge(
+                                                                    label:
+                                                                        'Secure',
+                                                                    tone: PrismTone
+                                                                        .success,
+                                                                  ),
+                                                                ),
+                                                            ],
+                                                          ),
+                                                          const SizedBox(
+                                                            height: 6,
+                                                          ),
+                                                          Text(
+                                                            '${cookie['domain'] ?? ''} · '
+                                                            '${cookie['path'] ?? '/'} · '
+                                                            '${_cookieExpiry(cookie['expires'])}',
+                                                            maxLines: 2,
                                                             overflow:
                                                                 TextOverflow
                                                                     .ellipsis,
                                                             style: prism
                                                                 .AppTextStyle
-                                                                .subheadline
-                                                                .of(
-                                                                  context,
-                                                                  emphasized:
-                                                                      true,
+                                                                .caption1
+                                                                .of(context)
+                                                                .copyWith(
+                                                                  color: colors
+                                                                      .onSurfaceVariant,
                                                                 ),
                                                           ),
-                                                        ),
-                                                        if (cookie['httpOnly'] ==
-                                                            true)
-                                                          const Padding(
-                                                            padding:
-                                                                EdgeInsets.only(
-                                                                  left: 6,
+                                                          const SizedBox(
+                                                            height: 8,
+                                                          ),
+                                                          Text(
+                                                            (cookie['value'] ??
+                                                                    '')
+                                                                .toString(),
+                                                            maxLines: 2,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: prism
+                                                                .AppTextStyle
+                                                                .caption1
+                                                                .of(context)
+                                                                .copyWith(
+                                                                  fontFamily:
+                                                                      prismMonoFontFamily,
                                                                 ),
-                                                            child: PrismBadge(
-                                                              label: 'HttpOnly',
-                                                              tone: PrismTone
-                                                                  .info,
-                                                            ),
                                                           ),
-                                                        if (cookie['secure'] ==
-                                                            true)
-                                                          const Padding(
-                                                            padding:
-                                                                EdgeInsets.only(
-                                                                  left: 6,
-                                                                ),
-                                                            child: PrismBadge(
-                                                              label: 'Secure',
-                                                              tone: PrismTone
-                                                                  .success,
-                                                            ),
-                                                          ),
-                                                      ],
-                                                    ),
-                                                    const SizedBox(height: 6),
-                                                    Text(
-                                                      '${cookie['domain'] ?? ''} · '
-                                                      '${cookie['path'] ?? '/'} · '
-                                                      '${_cookieExpiry(cookie['expires'])}',
-                                                      maxLines: 2,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: prism
-                                                          .AppTextStyle
-                                                          .caption1
-                                                          .of(context)
-                                                          .copyWith(
-                                                            color: colors
-                                                                .onSurfaceVariant,
-                                                          ),
-                                                    ),
-                                                    const SizedBox(height: 8),
-                                                    Text(
-                                                      (cookie['value'] ?? '')
-                                                          .toString(),
-                                                      maxLines: 2,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: const TextStyle(
-                                                        fontFamily:
-                                                            prismMonoFontFamily,
-                                                        fontSize: 12,
+                                                        ],
                                                       ),
                                                     ),
-                                                  ],
-                                                ),
+                                                  );
+                                                },
                                               ),
                                             ),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                },
+                                          ),
+                                  ),
+                                ],
                               ),
-                      ),
-                    ],
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 },
               ),

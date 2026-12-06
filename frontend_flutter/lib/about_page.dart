@@ -329,85 +329,104 @@ class _AboutPageState extends State<AboutPage> {
       context: context,
       useRootNavigator: false,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialog) => PrismDialog(
-          title: const Text('下载更新 · 选择代理'),
-          content: SizedBox(
-            width: 480,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                PrismDropdownField<String>(
-                  initialValue: proxyMode,
-                  decoration: const PrismInputDecoration(labelText: '下载方式'),
-                  items: const [
-                    PrismDropdownItem(value: 'direct', child: Text('直连下载')),
-                    PrismDropdownItem(value: 'pool', child: Text('使用代理池节点')),
-                    PrismDropdownItem(value: 'custom', child: Text('自定义代理地址')),
-                  ],
-                  onChanged: (value) =>
-                      setDialog(() => proxyMode = value ?? 'direct'),
-                ),
-                if (proxyMode == 'pool') ...[
-                  const SizedBox(height: 14),
-                  if (proxyOptions.isEmpty)
-                    const PrismBanner(
-                      tone: PrismTone.warning,
-                      message: '代理池中暂无可用节点，请切换直连或自定义代理地址',
-                    )
-                  else
-                    PrismDropdownField<String>(
-                      initialValue: selectedProxyId,
-                      decoration: const PrismInputDecoration(labelText: '代理节点'),
-                      items: [
-                        for (final item in proxyOptions)
-                          PrismDropdownItem(
-                            value: (item['proxyId'] ?? '').toString(),
-                            child: Text(
-                              (item['proxyName'] ?? item['proxyId'] ?? '')
-                                  .toString(),
-                            ),
-                          ),
-                      ],
-                      onChanged: (value) =>
-                          setDialog(() => selectedProxyId = value ?? ''),
-                    ),
-                ],
-                if (proxyMode == 'custom') ...[
-                  const SizedBox(height: 14),
-                  PrismTextField(
-                    controller: customProxyController,
-                    decoration: const PrismInputDecoration(
-                      labelText: '代理地址（http:// 或 socks5://）',
-                      hintText: 'socks5://127.0.0.1:7890',
-                    ),
+        builder: (dialogContext, setDialog) {
+          final colors = prism.Theme.of(dialogContext).colorScheme;
+          return PrismDialog(
+            title: const Text('下载更新 · 选择代理'),
+            content: SizedBox(
+              width: 480,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  prism.SegmentedControl<String>(
+                    value: proxyMode,
+                    onChanged: (value) => setDialog(() => proxyMode = value),
+                    segments: const [
+                      ('direct', '直连下载'),
+                      ('pool', '代理池节点'),
+                      ('custom', '自定义代理'),
+                    ],
                   ),
+                  if (proxyMode == 'pool') ...[
+                    const SizedBox(height: 14),
+                    prism.Surface(
+                      color: colors.surfaceContainerLow,
+                      shape: prism.AppShape.lg,
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: proxyOptions.isEmpty
+                            ? const PrismBanner(
+                                tone: PrismTone.warning,
+                                message: '代理池中暂无可用节点，请切换直连或自定义代理地址',
+                              )
+                            : PrismDropdownField<String>(
+                                initialValue: selectedProxyId,
+                                decoration: const PrismInputDecoration(
+                                  labelText: '代理节点',
+                                ),
+                                items: [
+                                  for (final item in proxyOptions)
+                                    PrismDropdownItem(
+                                      value: (item['proxyId'] ?? '').toString(),
+                                      child: Text(
+                                        (item['proxyName'] ??
+                                                item['proxyId'] ??
+                                                '')
+                                            .toString(),
+                                      ),
+                                    ),
+                                ],
+                                onChanged: (value) => setDialog(
+                                  () => selectedProxyId = value ?? '',
+                                ),
+                              ),
+                      ),
+                    ),
+                  ],
+                  if (proxyMode == 'custom') ...[
+                    const SizedBox(height: 14),
+                    prism.Surface(
+                      color: colors.surfaceContainerLow,
+                      shape: prism.AppShape.lg,
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: PrismTextField(
+                          controller: customProxyController,
+                          decoration: const PrismInputDecoration(
+                            labelText: '代理地址（http:// 或 socks5://）',
+                            hintText: 'socks5://127.0.0.1:7890',
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          actions: [
-            prism.TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('取消'),
-            ),
-            prism.FilledButton(
-              onPressed: () {
-                if (proxyMode == 'pool' && selectedProxyId.isEmpty) {
-                  showPrismNotice(dialogContext, '请先选择代理节点');
-                  return;
-                }
-                if (proxyMode == 'custom' &&
-                    customProxyController.text.trim().isEmpty) {
-                  showPrismNotice(dialogContext, '请填写代理地址');
-                  return;
-                }
-                Navigator.pop(dialogContext, true);
-              },
-              child: const Text('开始下载'),
-            ),
-          ],
-        ),
+            actions: [
+              prism.TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('取消'),
+              ),
+              prism.FilledButton(
+                onPressed: () {
+                  if (proxyMode == 'pool' && selectedProxyId.isEmpty) {
+                    showPrismNotice(dialogContext, '请先选择代理节点');
+                    return;
+                  }
+                  if (proxyMode == 'custom' &&
+                      customProxyController.text.trim().isEmpty) {
+                    showPrismNotice(dialogContext, '请填写代理地址');
+                    return;
+                  }
+                  Navigator.pop(dialogContext, true);
+                },
+                child: const Text('开始下载'),
+              ),
+            ],
+          );
+        },
       ),
     );
     final customProxy = customProxyController.text.trim();
@@ -491,25 +510,13 @@ class _AboutPageState extends State<AboutPage> {
 
   Future<void> _confirmAndApplyUpdate({bool fromPending = false}) async {
     if (_installing) return;
-    final confirmed = await showPrismDialog<bool>(
+    final confirmed = await showPrismConfirmDialog(
       context: context,
-      useRootNavigator: false,
-      builder: (dialogContext) => PrismDialog(
-        title: const Text('退出并安装更新'),
-        content: const Text('应用将立即退出，随后自动打开已下载的安装包。系统可能弹出权限确认，请按提示完成安装。'),
-        actions: [
-          prism.TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('取消'),
-          ),
-          prism.FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('退出并安装'),
-          ),
-        ],
-      ),
+      title: '退出并安装更新',
+      message: '应用将立即退出，随后自动打开已下载的安装包。系统可能弹出权限确认，请按提示完成安装。',
+      confirmLabel: '退出并安装',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     setState(() => _installing = true);
     try {
       if (fromPending) {
@@ -866,86 +873,127 @@ class _AboutPageState extends State<AboutPage> {
                 ),
             ],
           ),
-          const SizedBox(height: 20),
-          const prism.Divider(height: 1),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              PrismGlyph(
-                AntGlyphs.info,
-                size: 18,
-                color: colors.onSurfaceVariant,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '当前版本：$_version',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: prism.AppTextStyle.subheadline.of(
-                    context,
-                    emphasized: true,
+          const SizedBox(height: 18),
+          prism.Surface(
+            color: colors.surfaceContainerLow,
+            shape: prism.AppShape.lg,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      prism.Surface(
+                        color: PrismToneColors.of(
+                          context,
+                          PrismTone.primary,
+                        ).bg,
+                        shape: prism.AppShape.md,
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: PrismGlyph(
+                            AntGlyphs.info,
+                            size: 18,
+                            color: PrismToneColors.of(
+                              context,
+                              PrismTone.primary,
+                            ).fg,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Wrap(
+                          spacing: 10,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              '当前版本',
+                              style: prism.AppTextStyle.subheadline.of(
+                                context,
+                                emphasized: true,
+                              ),
+                            ),
+                            PrismBadge(
+                              label: _version,
+                              tone: PrismTone.primary,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      if (updateAvailable) ...[
+                        if (updateDone || downloadedMatchesLatest)
+                          prism.FilledButton.icon(
+                            onPressed: _installing
+                                ? null
+                                : () => _confirmAndApplyUpdate(),
+                            icon: const PrismGlyph(
+                              AntGlyphs.download,
+                              size: 15,
+                            ),
+                            label: Text(_installing ? '准备安装…' : '退出并安装'),
+                          )
+                        else
+                          prism.FilledButton.icon(
+                            onPressed: _downloading
+                                ? null
+                                : _openDownloadWithProxyDialog,
+                            icon: const PrismGlyph(
+                              AntGlyphs.download,
+                              size: 15,
+                            ),
+                            label: Text(_downloading ? '下载中…' : '下载更新'),
+                          ),
+                        const SizedBox(width: 10),
+                      ],
+                      PrismTonalButton(
+                        onPressed: _checking ? null : _checkUpdate,
+                        child: _checking
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: PrismProgressIndicator(size: 16),
+                              )
+                            : const Text('检查更新'),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              if (updateAvailable) ...[
-                if (updateDone || downloadedMatchesLatest)
-                  prism.FilledButton.icon(
-                    onPressed: _installing
-                        ? null
-                        : () => _confirmAndApplyUpdate(),
-                    icon: const PrismGlyph(AntGlyphs.download, size: 15),
-                    label: Text(_installing ? '准备安装…' : '退出并安装'),
-                  )
-                else
-                  prism.FilledButton.icon(
-                    onPressed: _downloading
-                        ? null
-                        : _openDownloadWithProxyDialog,
-                    icon: const PrismGlyph(AntGlyphs.download, size: 15),
-                    label: Text(_downloading ? '下载中…' : '下载更新'),
+                const prism.Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '启动时自动检查更新',
+                              style: prism.AppTextStyle.body.of(context),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              '关闭后停止自动检查，仍可手动检查。',
+                              style: prism.AppTextStyle.footnote
+                                  .of(context)
+                                  .copyWith(color: colors.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      prism.Switch(
+                        value: widget.autoCheckUpdates,
+                        onChanged: widget.onAutoCheckUpdatesChanged,
+                      ),
+                    ],
                   ),
-                const SizedBox(width: 10),
+                ),
               ],
-              PrismTonalButton(
-                onPressed: _checking ? null : _checkUpdate,
-                child: _checking
-                    ? const SizedBox.square(
-                        dimension: 16,
-                        child: PrismProgressIndicator(size: 16),
-                      )
-                    : const Text('检查更新'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '启动时自动检查更新',
-                      style: prism.AppTextStyle.body.of(context),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '关闭后停止自动检查，仍可手动检查。',
-                      style: prism.AppTextStyle.footnote
-                          .of(context)
-                          .copyWith(color: colors.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              prism.Switch(
-                value: widget.autoCheckUpdates,
-                onChanged: widget.onAutoCheckUpdatesChanged,
-              ),
-            ],
+            ),
           ),
           if (_pendingUpdate != null) ...[
             const SizedBox(height: 16),

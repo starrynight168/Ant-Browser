@@ -423,23 +423,34 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                           context,
                           success ? PrismTone.success : PrismTone.danger,
                         );
-                        return PrismCard(
-                          margin: const EdgeInsets.only(bottom: 14),
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.only(top: 2),
-                                child: PrismGlyph(
-                                  success
-                                      ? AntGlyphs.checkCircle
-                                      : AntGlyphs.error,
-                                  size: 18,
-                                  color: tone.fg,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: prism.Surface(
+                            color: colors.surfaceContainerLow,
+                            shape: prism.AppShape.lg,
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  prism.Surface(
+                                    color: tone.bg,
+                                    shape: prism.AppShape.md,
+                                    child: SizedBox(
+                                      width: 34,
+                                      height: 34,
+                                      child: Center(
+                                        child: PrismGlyph(
+                                          success
+                                              ? AntGlyphs.checkCircle
+                                              : AntGlyphs.error,
+                                          size: 17,
+                                          color: tone.fg,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -549,6 +560,8 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                               ),
                             ],
                           ),
+                            ),
+                          ),
                         );
                       },
                     ),
@@ -654,33 +667,69 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                             subtitle: '支持 .crx 和 .zip 格式的浏览器扩展安装包。',
                             glyph: AntGlyphs.folder,
                           )
-                        : ListView.separated(
-                            padding: kPrismListPadding,
-                            itemCount: files.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(height: 14),
-                            itemBuilder: (context, index) {
-                              final file = files[index];
-                              final fileName = (file['fileName'] ?? '')
-                                  .toString();
-                              final sizeText = formatByteSize(
-                                file['sizeBytes'],
-                                fallback: '0 B',
-                              );
-                              final updatedAt = (file['updatedAt'] ?? '')
-                                  .toString();
-                              final isImporting = importingFile == fileName;
-                              return PrismCard(
-                                child: PrismListTile(
+                        : prism.Surface(
+                            color: prism.Theme.of(
+                              dialogContext,
+                            ).colorScheme.surfaceContainerLow,
+                            shape: prism.AppShape.lg,
+                            clipBehavior: Clip.antiAlias,
+                            child: ListView.separated(
+                              padding: EdgeInsets.zero,
+                              itemCount: files.length,
+                              separatorBuilder: (_, __) =>
+                                  const prism.Divider(height: 1),
+                              itemBuilder: (context, index) {
+                                final colors = prism.Theme.of(
+                                  context,
+                                ).colorScheme;
+                                final archiveTone = PrismToneColors.of(
+                                  context,
+                                  PrismTone.info,
+                                );
+                                final file = files[index];
+                                final fileName = (file['fileName'] ?? '')
+                                    .toString();
+                                final sizeText = formatByteSize(
+                                  file['sizeBytes'],
+                                  fallback: '0 B',
+                                );
+                                final updatedAt = (file['updatedAt'] ?? '')
+                                    .toString();
+                                final isImporting = importingFile == fileName;
+                                return PrismListTile(
+                                  leading: prism.Surface(
+                                    color: archiveTone.bg,
+                                    shape: prism.AppShape.md,
+                                    child: SizedBox(
+                                      width: 34,
+                                      height: 34,
+                                      child: Center(
+                                        child: PrismGlyph(
+                                          AntGlyphs.archive,
+                                          size: 17,
+                                          color: archiveTone.fg,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                   title: Text(
                                     fileName,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
+                                    style: prism.AppTextStyle.subheadline.of(
+                                      context,
+                                      emphasized: true,
+                                    ),
                                   ),
                                   subtitle: Text(
                                     '$sizeText · $updatedAt',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
+                                    style: prism.AppTextStyle.caption1
+                                        .of(context)
+                                        .copyWith(
+                                          color: colors.onSurfaceVariant,
+                                        ),
                                   ),
                                   trailing: prism.FilledButton(
                                     onPressed: importingFile.isNotEmpty
@@ -727,9 +776,9 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                                           },
                                     child: Text(isImporting ? '导入中…' : '导入'),
                                   ),
-                                ),
-                              );
-                            },
+                                );
+                              },
+                            ),
                           ),
                   ),
                 ],
@@ -811,6 +860,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
         useRootNavigator: false,
         builder: (context) => StatefulBuilder(
           builder: (context, setDialog) {
+            final colors = prism.Theme.of(context).colorScheme;
             final runningCount = usingProfiles
                 .where((p) => p['running'] == true)
                 .length;
@@ -840,16 +890,10 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '插件在实例启动时加载，修改配置后需要重启实例。',
-                      style: prism.AppTextStyle.caption1
-                          .of(context)
-                          .copyWith(
-                            color: prism.Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant,
-                          ),
+                    const SizedBox(height: 10),
+                    const PrismBanner(
+                      tone: PrismTone.info,
+                      message: '插件在实例启动时加载，修改配置后需要重启实例。',
                     ),
                     const SizedBox(height: 14),
                     Expanded(
@@ -858,19 +902,28 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                               title: '没有实例配置使用此插件',
                               glyph: AntGlyphs.browser,
                             )
-                          : ListView.separated(
-                              padding: kPrismListPadding,
-                              itemCount: usingProfiles.length,
-                              separatorBuilder: (_, __) =>
-                                  const SizedBox(height: 14),
-                              itemBuilder: (context, index) {
-                                final profile = usingProfiles[index];
-                                final id = (profile['profileId'] ?? '')
-                                    .toString();
-                                final running = profile['running'] == true;
-                                final isBusy = busyProfileId == id;
-                                return PrismCard(
-                                  child: PrismListTile(
+                          : prism.Surface(
+                              color: colors.surfaceContainerLow,
+                              shape: prism.AppShape.lg,
+                              clipBehavior: Clip.antiAlias,
+                              child: ListView.separated(
+                                padding: EdgeInsets.zero,
+                                itemCount: usingProfiles.length,
+                                separatorBuilder: (_, __) =>
+                                    const prism.Divider(height: 1),
+                                itemBuilder: (context, index) {
+                                  final profile = usingProfiles[index];
+                                  final id = (profile['profileId'] ?? '')
+                                      .toString();
+                                  final running = profile['running'] == true;
+                                  final isBusy = busyProfileId == id;
+                                  final statusTone = PrismToneColors.of(
+                                    context,
+                                    running
+                                        ? PrismTone.success
+                                        : PrismTone.neutral,
+                                  );
+                                  return PrismListTile(
                                     title: Wrap(
                                       spacing: 10,
                                       runSpacing: 6,
@@ -882,6 +935,10 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                                               .toString(),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
+                                          style: prism
+                                              .AppTextStyle
+                                              .subheadline
+                                              .of(context, emphasized: true),
                                         ),
                                         PrismBadge(
                                           label: running ? '运行中' : '已停止',
@@ -896,16 +953,28 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                                       id,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
+                                      style: prism.AppTextStyle.caption1
+                                          .of(context)
+                                          .copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
                                     ),
-                                    leading: PrismGlyph(
-                                      running ? AntGlyphs.play : AntGlyphs.stop,
-                                      size: 18,
-                                      color: PrismToneColors.of(
-                                        context,
-                                        running
-                                            ? PrismTone.success
-                                            : PrismTone.neutral,
-                                      ).fg,
+                                    leading: prism.Surface(
+                                      color: statusTone.bg,
+                                      shape: prism.AppShape.md,
+                                      child: SizedBox(
+                                        width: 34,
+                                        height: 34,
+                                        child: Center(
+                                          child: PrismGlyph(
+                                            running
+                                                ? AntGlyphs.play
+                                                : AntGlyphs.stop,
+                                            size: 16,
+                                            color: statusTone.fg,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                     trailing: prism.OutlinedButton(
                                       onPressed: busyProfileId.isNotEmpty
@@ -947,9 +1016,9 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                                             : (running ? '停止' : '启动'),
                                       ),
                                     ),
-                                  ),
-                                );
-                              },
+                                  );
+                                },
+                              ),
                             ),
                     ),
                   ],
@@ -1115,30 +1184,61 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                                 ),
                               ),
                             )
-                          : ListView.separated(
-                              padding: kPrismListPadding,
-                              itemCount: files.length,
-                              separatorBuilder: (_, __) =>
-                                  const SizedBox(height: 14),
-                              itemBuilder: (context, index) {
-                                final file = files[index];
-                                final name = (file['fileName'] ?? '')
-                                    .toString();
-                                final sizeText = formatByteSize(
-                                  file['sizeBytes'],
-                                  fallback: '0 B',
-                                );
-                                return PrismCard(
-                                  child: PrismListTile(
+                          : prism.Surface(
+                              color: colors.surfaceContainerLow,
+                              shape: prism.AppShape.lg,
+                              clipBehavior: Clip.antiAlias,
+                              child: ListView.separated(
+                                padding: EdgeInsets.zero,
+                                itemCount: files.length,
+                                separatorBuilder: (_, __) =>
+                                    const prism.Divider(height: 1),
+                                itemBuilder: (context, index) {
+                                  final archiveTone = PrismToneColors.of(
+                                    context,
+                                    PrismTone.info,
+                                  );
+                                  final file = files[index];
+                                  final name = (file['fileName'] ?? '')
+                                      .toString();
+                                  final sizeText = formatByteSize(
+                                    file['sizeBytes'],
+                                    fallback: '0 B',
+                                  );
+                                  return PrismListTile(
+                                    leading: prism.Surface(
+                                      color: archiveTone.bg,
+                                      shape: prism.AppShape.md,
+                                      child: SizedBox(
+                                        width: 34,
+                                        height: 34,
+                                        child: Center(
+                                          child: PrismGlyph(
+                                            AntGlyphs.archive,
+                                            size: 17,
+                                            color: archiveTone.fg,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                     title: Text(
                                       name,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
+                                      style: prism.AppTextStyle.subheadline.of(
+                                        context,
+                                        emphasized: true,
+                                      ),
                                     ),
                                     subtitle: Text(
                                       '$sizeText · ${file['updatedAt'] ?? ''}',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
+                                      style: prism.AppTextStyle.caption1
+                                          .of(context)
+                                          .copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
                                     ),
                                     trailing: prism.FilledButton(
                                       onPressed: () async {
@@ -1177,9 +1277,9 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                                       },
                                       child: const Text('导入'),
                                     ),
-                                  ),
-                                );
-                              },
+                                  );
+                                },
+                              ),
                             ),
                     ),
                   ],
@@ -1426,15 +1526,10 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(
-                              '勾选的实例会写入此插件并改为手动设置；未勾选的实例如果当前靠「默认安装」继承到该插件，保存后同样会改为手动设置并排除该插件。',
-                              style: prism.AppTextStyle.caption1
-                                  .of(dialogContext)
-                                  .copyWith(
-                                    color: prism.Theme.of(dialogContext)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                  ),
+                            const PrismBanner(
+                              tone: PrismTone.info,
+                              message:
+                                  '勾选的实例会写入此插件并改为手动设置；未勾选的实例如果当前靠「默认安装」继承到该插件，保存后同样会改为手动设置并排除该插件。',
                             ),
                             const SizedBox(height: 14),
                             Row(
@@ -1517,80 +1612,127 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                                               final allSelected =
                                                   groupSelectedCount ==
                                                   section.value.length;
-                                              return Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.stretch,
-                                                children: [
-                                                  PrismListTile(
-                                                    dense: true,
-                                                    title: Wrap(
-                                                      spacing: 12,
-                                                      runSpacing: 8,
-                                                      crossAxisAlignment:
-                                                          WrapCrossAlignment
-                                                              .center,
-                                                      children: [
-                                                        Text(
-                                                          section.key.isEmpty
-                                                              ? '未分组'
-                                                              : (groupNames[section
-                                                                        .key] ??
-                                                                    '分组 ${section.key}'),
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          style: prism
-                                                              .AppTextStyle
-                                                              .subheadline
-                                                              .of(
-                                                                context,
-                                                                emphasized:
-                                                                    true,
+                                              return Padding(
+                                                padding: const EdgeInsets.only(
+                                                  bottom: 12,
+                                                ),
+                                                child: prism.Surface(
+                                                  color: prism.Theme.of(context)
+                                                      .colorScheme
+                                                      .surfaceContainerLow,
+                                                  shape: prism.AppShape.lg,
+                                                  clipBehavior: Clip.antiAlias,
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .stretch,
+                                                    children: [
+                                                      Padding(
+                                                        padding:
+                                                            const EdgeInsets.fromLTRB(
+                                                              14,
+                                                              10,
+                                                              10,
+                                                              10,
+                                                            ),
+                                                        child: Row(
+                                                          children: [
+                                                            Expanded(
+                                                              child: Wrap(
+                                                                spacing: 10,
+                                                                runSpacing: 6,
+                                                                crossAxisAlignment:
+                                                                    WrapCrossAlignment
+                                                                        .center,
+                                                                children: [
+                                                                  Text(
+                                                                    section
+                                                                            .key
+                                                                            .isEmpty
+                                                                        ? '未分组'
+                                                                        : (groupNames[section
+                                                                                  .key] ??
+                                                                              '分组 ${section.key}'),
+                                                                    maxLines: 1,
+                                                                    overflow:
+                                                                        TextOverflow
+                                                                            .ellipsis,
+                                                                    style: prism
+                                                                        .AppTextStyle
+                                                                        .subheadline
+                                                                        .of(
+                                                                          context,
+                                                                          emphasized:
+                                                                              true,
+                                                                        ),
+                                                                  ),
+                                                                  PrismBadge(
+                                                                    label:
+                                                                        '已选 $groupSelectedCount / ${section.value.length}',
+                                                                    tone:
+                                                                        groupSelectedCount >
+                                                                            0
+                                                                        ? PrismTone
+                                                                              .primary
+                                                                        : PrismTone
+                                                                              .neutral,
+                                                                  ),
+                                                                ],
                                                               ),
+                                                            ),
+                                                            prism.TextButton(
+                                                              onPressed: () {
+                                                                setDialog(() {
+                                                                  for (final profile
+                                                                      in section
+                                                                          .value) {
+                                                                    final id =
+                                                                        '${profile['profileId'] ?? ''}';
+                                                                    if (allSelected) {
+                                                                      selected
+                                                                          .remove(
+                                                                            id,
+                                                                          );
+                                                                    } else {
+                                                                      selected
+                                                                          .add(
+                                                                            id,
+                                                                          );
+                                                                    }
+                                                                  }
+                                                                });
+                                                              },
+                                                              child: Text(
+                                                                allSelected
+                                                                    ? '取消整组'
+                                                                    : '整组勾选',
+                                                              ),
+                                                            ),
+                                                          ],
                                                         ),
-                                                        PrismBadge(
-                                                          label:
-                                                              '已选 $groupSelectedCount / ${section.value.length}',
-                                                          tone:
-                                                              groupSelectedCount >
-                                                                  0
-                                                              ? PrismTone
-                                                                    .primary
-                                                              : PrismTone
-                                                                    .neutral,
+                                                      ),
+                                                      const prism.Divider(
+                                                        height: 1,
+                                                      ),
+                                                      for (
+                                                        var i = 0;
+                                                        i <
+                                                            section
+                                                                .value
+                                                                .length;
+                                                        i++
+                                                      ) ...[
+                                                        if (i > 0)
+                                                          const prism.Divider(
+                                                            height: 1,
+                                                          ),
+                                                        profileTile(
+                                                          section.value[i],
                                                         ),
                                                       ],
-                                                    ),
-                                                    trailing: prism.TextButton(
-                                                      onPressed: () {
-                                                        setDialog(() {
-                                                          for (final profile
-                                                              in section
-                                                                  .value) {
-                                                            final id =
-                                                                '${profile['profileId'] ?? ''}';
-                                                            if (allSelected) {
-                                                              selected.remove(
-                                                                id,
-                                                              );
-                                                            } else {
-                                                              selected.add(id);
-                                                            }
-                                                          }
-                                                        });
-                                                      },
-                                                      child: Text(
-                                                        allSelected
-                                                            ? '取消整组'
-                                                            : '整组勾选',
-                                                      ),
-                                                    ),
+                                                    ],
                                                   ),
-                                                  for (final profile
-                                                      in section.value)
-                                                    profileTile(profile),
-                                                  const SizedBox(height: 10),
-                                                ],
+                                                ),
                                               );
                                             },
                                           ),
@@ -1853,37 +1995,53 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
           ],
         ),
         const SizedBox(height: 12),
-        PrismSwitchTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('通过代理下载'),
-          value: _useProxy,
-          onChanged: (value) {
-            setState(() => _useProxy = value);
-            _saveProxyPreference();
-          },
-        ),
-        if (_useProxy)
-          PrismDropdownField<String>(
-            initialValue:
-                _proxies.any((proxy) => proxy['proxyId'] == _selectedProxyId)
-                ? _selectedProxyId
-                : null,
-            decoration: const PrismInputDecoration(labelText: '下载代理'),
-            items: [
-              for (final proxy in _proxies)
-                PrismDropdownItem(
-                  value: proxy['proxyId']?.toString(),
-                  child: Text(
-                    '${proxy['proxyName'] ?? proxy['proxyId'] ?? ''} · ${_downloadProxySpeedLabel(proxy)}',
-                    overflow: TextOverflow.ellipsis,
-                  ),
+        prism.Surface(
+          color: colors.surfaceContainerLow,
+          shape: prism.AppShape.lg,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PrismSwitchTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('通过代理下载'),
+                  value: _useProxy,
+                  onChanged: (value) {
+                    setState(() => _useProxy = value);
+                    _saveProxyPreference();
+                  },
                 ),
-            ],
-            onChanged: (value) {
-              setState(() => _selectedProxyId = value ?? '');
-              _saveProxyPreference();
-            },
+                if (_useProxy) ...[
+                  const SizedBox(height: 10),
+                  PrismDropdownField<String>(
+                    initialValue:
+                        _proxies.any(
+                          (proxy) => proxy['proxyId'] == _selectedProxyId,
+                        )
+                        ? _selectedProxyId
+                        : null,
+                    decoration: const PrismInputDecoration(labelText: '下载代理'),
+                    items: [
+                      for (final proxy in _proxies)
+                        PrismDropdownItem(
+                          value: proxy['proxyId']?.toString(),
+                          child: Text(
+                            '${proxy['proxyName'] ?? proxy['proxyId'] ?? ''} · ${_downloadProxySpeedLabel(proxy)}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      setState(() => _selectedProxyId = value ?? '');
+                      _saveProxyPreference();
+                    },
+                  ),
+                ],
+              ],
+            ),
           ),
+        ),
         if (_lookup case final result?) ...[
           const SizedBox(height: 16),
           Builder(
@@ -2341,41 +2499,51 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
             '${manifest.optionalHostPermissions.length > 5 ? '\n等 ${manifest.optionalHostPermissions.length - 5} 项' : ''}',
     ].join('\n');
 
-    return PrismCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final iconTone = PrismToneColors.of(
+      context,
+      enabled ? PrismTone.primary : PrismTone.neutral,
+    );
+    Widget fallbackIcon() => prism.Surface(
+      color: iconTone.bg,
+      shape: prism.AppShape.md,
+      child: SizedBox(
+        width: 40,
+        height: 40,
+        child: Center(
+          child: PrismGlyph(AntGlyphs.extension, size: 20, color: iconTone.fg),
+        ),
+      ),
+    );
+
+    return PrismHoverGlow(
+      radius: prism.AppCorner.lg,
+      child: prism.Surface(
+        color: colors.surfaceContainerLow,
+        shape: prism.AppShape.lg,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (iconBytes != null)
-                SizedBox(
-                  width: 40,
-                  height: 40,
-                  child: ClipOval(
-                    child: Image.memory(
-                      iconBytes,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (iconBytes != null)
+                    SizedBox(
                       width: 40,
                       height: 40,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
-                          const PrismGlyph(AntGlyphs.extension, size: 20),
-                    ),
-                  ),
-                )
-              else
-                prism.Surface(
-                  color: colors.surfaceContainerHigh,
-                  shape: prism.AppShape.full,
-                  child: const SizedBox(
-                    width: 40,
-                    height: 40,
-                    child: Center(
-                      child: PrismGlyph(AntGlyphs.extension, size: 20),
-                    ),
-                  ),
-                ),
+                      child: ClipOval(
+                        child: Image.memory(
+                          iconBytes,
+                          width: 40,
+                          height: 40,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => fallbackIcon(),
+                        ),
+                      ),
+                    )
+                  else
+                    fallbackIcon(),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -2549,27 +2717,14 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                     onPressed: busy
                         ? null
                         : () async {
-                            final confirm = await showPrismDialog<bool>(
+                            final confirm = await showPrismConfirmDialog(
                               context: context,
-                              useRootNavigator: false,
-                              builder: (context) => PrismDialog(
-                                title: const Text('删除插件？'),
-                                content: Text((item['name'] ?? id).toString()),
-                                actions: [
-                                  prism.TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, false),
-                                    child: const Text('取消'),
-                                  ),
-                                  prism.FilledButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, true),
-                                    child: const Text('删除'),
-                                  ),
-                                ],
-                              ),
+                              title: '删除插件？',
+                              message: (item['name'] ?? id).toString(),
+                              confirmLabel: '删除',
+                              destructive: true,
                             );
-                            if (confirm == true) {
+                            if (confirm) {
                               _run(id, () async {
                                 await AppBridge.call('BrowserExtensionDelete', [
                                   id,
@@ -2588,6 +2743,8 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
             ],
           ),
         ],
+      ),
+        ),
       ),
     );
   }

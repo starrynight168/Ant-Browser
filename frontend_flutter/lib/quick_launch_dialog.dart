@@ -328,7 +328,7 @@ class _QuickLaunchDialogState extends State<QuickLaunchDialog> {
                 ),
                 const SizedBox(height: 14),
                 SizedBox(
-                  height: 36,
+                  height: 38,
                   child: ListView(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     scrollDirection: Axis.horizontal,
@@ -369,56 +369,68 @@ class _QuickLaunchDialogState extends State<QuickLaunchDialog> {
                 Flexible(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 340),
-                    child: _loading
-                        ? const Center(child: PrismProgressIndicator())
-                        : _loadError.isNotEmpty
-                        ? Center(
-                            child: PrismBanner(
-                              tone: PrismTone.danger,
-                              title: '加载实例失败',
-                              message: _loadError,
-                              trailing: prism.OutlinedButton.icon(
-                                onPressed: _load,
-                                icon: const PrismGlyph(
-                                  AntGlyphs.refresh,
-                                  size: 15,
+                    child: prism.Surface(
+                      color: colors.surfaceContainerLow,
+                      shape: prism.AppShape.lg,
+                      clipBehavior: Clip.antiAlias,
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: _loading
+                            ? const Center(child: PrismProgressIndicator())
+                            : _loadError.isNotEmpty
+                            ? Center(
+                                child: PrismBanner(
+                                  tone: PrismTone.danger,
+                                  title: '加载实例失败',
+                                  message: _loadError,
+                                  trailing: prism.OutlinedButton.icon(
+                                    onPressed: _load,
+                                    icon: const PrismGlyph(
+                                      AntGlyphs.refresh,
+                                      size: 15,
+                                    ),
+                                    label: const Text('重试'),
+                                  ),
                                 ),
-                                label: const Text('重试'),
+                              )
+                            : ordered.isEmpty
+                            ? PrismEmptyState(
+                                glyph: AntGlyphs.browser,
+                                title: _profiles.isEmpty ? '暂无实例' : '没有匹配的实例',
+                              )
+                            : ListView(
+                                controller: _listController,
+                                padding: kPrismListPadding,
+                                children: [
+                                  for (final section in sections) ...[
+                                    Padding(
+                                      key: _sectionKey(section.key),
+                                      padding: const EdgeInsets.fromLTRB(
+                                        4,
+                                        14,
+                                        4,
+                                        8,
+                                      ),
+                                      child: Text(
+                                        '${section.key}',
+                                        style: prism.AppTextStyle.footnote
+                                            .of(context, emphasized: true)
+                                            .copyWith(
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                                    for (final profile in section.value)
+                                      _buildProfileCard(
+                                        context,
+                                        profile,
+                                        ordered,
+                                      ),
+                                  ],
+                                ],
                               ),
-                            ),
-                          )
-                        : ordered.isEmpty
-                        ? PrismEmptyState(
-                            glyph: AntGlyphs.browser,
-                            title: _profiles.isEmpty ? '暂无实例' : '没有匹配的实例',
-                          )
-                        : ListView(
-                            controller: _listController,
-                            padding: kPrismListPadding,
-                            children: [
-                              for (final section in sections) ...[
-                                Padding(
-                                  key: _sectionKey(section.key),
-                                  padding: const EdgeInsets.fromLTRB(
-                                    4,
-                                    14,
-                                    4,
-                                    8,
-                                  ),
-                                  child: Text(
-                                    '${section.key}',
-                                    style: prism.AppTextStyle.footnote
-                                        .of(context, emphasized: true)
-                                        .copyWith(
-                                          color: colors.onSurfaceVariant,
-                                        ),
-                                  ),
-                                ),
-                                for (final profile in section.value)
-                                  _buildProfileCard(context, profile, ordered),
-                              ],
-                            ],
-                          ),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -476,142 +488,134 @@ class _QuickLaunchDialogState extends State<QuickLaunchDialog> {
     final identity = _profileIdentity(profile);
     final isStartingThis = _starting && _startingProfileId == identity;
 
-    final spec = PrismMotionSpec.current;
-    final motionOn = spec.enabled && !MediaQuery.disableAnimationsOf(context);
-
     return Padding(
       key: _profileKey(profile),
-      padding: const EdgeInsets.only(bottom: 14),
-      child: PrismHoverGlow(
-        radius: prism.AppCorner.lg,
-        child: GestureDetector(
-          onDoubleTap: _starting ? null : () => _startProfile(profile),
-          child: AnimatedContainer(
-            duration: motionOn ? spec.hoverDuration : Duration.zero,
-            curve: motionOn ? spec.smoothCurve : Curves.linear,
+      padding: const EdgeInsets.only(bottom: 10),
+      child: GestureDetector(
+        onDoubleTap: _starting ? null : () => _startProfile(profile),
+        child: PrismHoverCard(
+          radius: prism.AppCorner.lg,
+          lift: true,
+          padding: EdgeInsets.zero,
+          onPressed: _starting ? null : () => _selectProfile(index, ordered),
+          child: DecoratedBox(
             decoration: ShapeDecoration(
-              color: selected
-                  ? colors.secondaryContainer
-                  : colors.surfaceContainerLow,
+              color: selected ? colors.secondaryContainer : null,
               shape: RoundedSuperellipseBorder(
                 borderRadius: prism.AppRadius.lg,
                 side: selected
                     ? BorderSide(
-                        color: colors.primary.withValues(alpha: 0.45),
+                        color: colors.primary.withValues(alpha: 0.48),
                         width: 1.4,
                       )
                     : BorderSide.none,
               ),
             ),
-            child: prism.PressRegion(
-              onTap: _starting ? null : () => _selectProfile(index, ordered),
-              shape: prism.AppShape.lg,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 14,
-                ),
-                child: Row(
-                  children: [
-                    prism.Surface(
-                      color: running ? successTone.bg : primaryTone.bg,
-                      shape: prism.AppShape.md,
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: PrismGlyph(
-                          running ? AntGlyphs.play : AntGlyphs.bolt,
-                          size: 16,
-                          color: running ? successTone.fg : primaryTone.fg,
-                        ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 12,
+              ),
+              child: Row(
+                children: [
+                  prism.Surface(
+                    color: running ? successTone.bg : primaryTone.bg,
+                    shape: prism.AppShape.md,
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: PrismGlyph(
+                        running ? AntGlyphs.play : AntGlyphs.bolt,
+                        size: 16,
+                        color: running ? successTone.fg : primaryTone.fg,
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  '${profile['profileName'] ?? ''}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: prism.AppTextStyle.subheadline.of(
-                                    context,
-                                    emphasized: true,
-                                  ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                '${profile['profileName'] ?? ''}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: prism.AppTextStyle.subheadline.of(
+                                  context,
+                                  emphasized: true,
                                 ),
                               ),
-                              if (running) ...[
-                                const SizedBox(width: 10),
-                                const PrismBadge(
-                                  label: '运行中',
-                                  tone: PrismTone.success,
-                                  dot: true,
+                            ),
+                            if (running) ...[
+                              const SizedBox(width: 10),
+                              const PrismBadge(
+                                label: '运行中',
+                                tone: PrismTone.success,
+                                dot: true,
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (launchCode.isNotEmpty ||
+                            (_groupLabel(profile).isNotEmpty &&
+                                _groupLabel(profile) != '未分组')) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            [
+                              if (launchCode.isNotEmpty) '启动码 $launchCode',
+                              if (_groupLabel(profile).isNotEmpty &&
+                                  _groupLabel(profile) != '未分组')
+                                _groupLabel(profile),
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: prism.AppTextStyle.caption1
+                                .of(context)
+                                .copyWith(color: colors.onSurfaceVariant),
+                          ),
+                        ],
+                        if (tags.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 10,
+                            children: [
+                              for (final tag in tags.take(4))
+                                PrismBadge(
+                                  label: tag,
+                                  tone: PrismTone.info,
+                                  glyph: AntGlyphs.tag,
                                 ),
-                              ],
+                              if (tags.length > 4)
+                                PrismBadge(
+                                  label: '+${tags.length - 4}',
+                                  tone: PrismTone.neutral,
+                                ),
                             ],
                           ),
-                          if (launchCode.isNotEmpty ||
-                              (_groupLabel(profile).isNotEmpty &&
-                                  _groupLabel(profile) != '未分组')) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              [
-                                if (launchCode.isNotEmpty) '启动码 $launchCode',
-                                if (_groupLabel(profile).isNotEmpty &&
-                                    _groupLabel(profile) != '未分组')
-                                  _groupLabel(profile),
-                              ].join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: prism.AppTextStyle.caption1
-                                  .of(context)
-                                  .copyWith(color: colors.onSurfaceVariant),
-                            ),
-                          ],
-                          if (tags.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 12,
-                              runSpacing: 10,
-                              children: [
-                                for (final tag in tags.take(4))
-                                  PrismBadge(
-                                    label: tag,
-                                    tone: PrismTone.info,
-                                    glyph: AntGlyphs.tag,
-                                  ),
-                                if (tags.length > 4)
-                                  PrismBadge(
-                                    label: '+${tags.length - 4}',
-                                    tone: PrismTone.neutral,
-                                  ),
-                              ],
-                            ),
-                          ],
                         ],
-                      ),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    if (isStartingThis)
-                      const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: PrismProgressIndicator(size: 18),
-                      )
-                    else
-                      prism.OutlinedButton.icon(
-                        onPressed: _starting || launchCode.isEmpty
-                            ? null
-                            : () => _startProfile(profile),
-                        icon: const PrismGlyph(AntGlyphs.play, size: 14),
-                        label: const Text('启动'),
-                      ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 12),
+                  if (isStartingThis)
+                    const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: PrismProgressIndicator(size: 18),
+                    )
+                  else
+                    prism.OutlinedButton.icon(
+                      onPressed: _starting || launchCode.isEmpty
+                          ? null
+                          : () => _startProfile(profile),
+                      icon: const PrismGlyph(AntGlyphs.play, size: 14),
+                      label: const Text('启动'),
+                    ),
+                ],
               ),
             ),
           ),
@@ -622,43 +626,16 @@ class _QuickLaunchDialogState extends State<QuickLaunchDialog> {
 
   Widget _filterButton(String label, String filter) {
     final selected = _groupFilter == filter;
-    final colors = prism.Theme.of(context).colorScheme;
-    final spec = PrismMotionSpec.current;
-    final motionOn = spec.enabled && !MediaQuery.disableAnimationsOf(context);
     return Padding(
-      padding: const EdgeInsets.only(right: 12),
-      child: PrismHoverMotion(
-        hoverScale: 1.04,
-        pressScale: 0.95,
-        child: prism.PressRegion(
-          onTap: () => setState(() {
-            _groupFilter = filter;
-            _selectedIndex = 0;
-            _activeTag = '';
-          }),
-          shape: prism.AppShape.full,
-          child: AnimatedContainer(
-            duration: motionOn ? spec.hoverDuration : Duration.zero,
-            curve: motionOn ? spec.smoothCurve : Curves.linear,
-            decoration: ShapeDecoration(
-              color: selected
-                  ? colors.primaryContainer
-                  : colors.surfaceContainerLow,
-              shape: prism.AppShape.full,
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            child: Text(
-              label,
-              style: prism.AppTextStyle.footnote
-                  .of(context, emphasized: selected)
-                  .copyWith(
-                    color: selected
-                        ? colors.onPrimaryContainer
-                        : colors.onSurface,
-                  ),
-            ),
-          ),
-        ),
+      padding: const EdgeInsets.only(right: 10),
+      child: PrismChip(
+        label: Text(label),
+        selected: selected,
+        onPressed: () => setState(() {
+          _groupFilter = filter;
+          _selectedIndex = 0;
+          _activeTag = '';
+        }),
       ),
     );
   }

@@ -172,12 +172,19 @@ Widget _buildCapabilityRow(
         ],
       ),
       if (hasConverted && runtimeArg.isNotEmpty) ...[
-        const SizedBox(height: 6),
-        prism.SelectableText(
-          '转换后的运行参数：$runtimeArg',
-          style: prism.AppTextStyle.caption1
-              .of(context)
-              .copyWith(color: colors.onSurfaceVariant),
+        const SizedBox(height: 8),
+        prism.Surface(
+          color: colors.surfaceContainerLow,
+          shape: prism.AppShape.sm,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: prism.SelectableText(
+              '转换后的运行参数：$runtimeArg',
+              style: prism.AppTextStyle.caption1
+                  .of(context)
+                  .copyWith(color: colors.onSurfaceVariant),
+            ),
+          ),
         ),
       ],
     ],
