@@ -1634,281 +1634,557 @@ class _BrowserListPageState extends State<BrowserListPage> {
       var selectedGroup = '__all__';
       var testingAll = false;
       final testingIds = <String>{};
-      final selection = await showPrismDialog<Map<String, dynamic>>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialog) {
-            final query = search.text.trim().toLowerCase();
-            final filteredProxies = proxies.where((proxy) {
-              if (selectedGroup == '__virtual__') return false;
-              if (selectedGroup == '__direct__' &&
-                  proxy['proxyConfig'] != 'direct://') {
-                return false;
-              }
-              if (selectedGroup != '__all__' &&
-                  selectedGroup != '__direct__' &&
-                  (proxy['groupName'] ?? '').toString().trim() !=
-                      selectedGroup) {
-                return false;
-              }
-              final text =
-                  '${proxy['proxyName'] ?? ''} ${proxy['proxyId'] ?? ''} ${proxy['groupName'] ?? ''} ${proxy['proxyConfig'] ?? ''}'
-                      .toLowerCase();
-              return query.isEmpty || text.contains(query);
-            }).toList();
-            final filteredGroups = virtualGroups.where((group) {
-              if (selectedGroup != '__all__' &&
-                  selectedGroup != '__virtual__') {
-                return false;
-              }
-              final text =
-                  '${group['groupName'] ?? ''} ${group['groupId'] ?? ''}'
-                      .toLowerCase();
-              return query.isEmpty || text.contains(query);
-            }).toList();
+      final currentProxyId = (profile['proxyId'] ?? '').toString().trim();
+      final currentProxyConfig =
+          (profile['proxyConfig'] ?? '').toString().trim();
+      final currentProxyMode = (profile['proxyMode'] ?? '').toString().trim();
 
-            Future<void> testOne(String pid) async {
-              if (pid.isEmpty || testingIds.contains(pid)) return;
-              setDialog(() => testingIds.add(pid));
-              try {
-                final res = await AppBridge.call('BrowserProxyTestSpeed', [
-                  pid,
-                ]);
-                if (res is Map) _proxySpeed.record(pid, res);
-              } catch (e) {
-                _proxySpeed.record(pid, {'error': '$e'});
-              } finally {
-                if (context.mounted) {
-                  setDialog(() => testingIds.remove(pid));
+      (String, String) proxyProtocolAndEndpoint(Map<String, dynamic> proxy) {
+        final cfg = (proxy['proxyConfig'] ?? '').toString().trim();
+        if (cfg.isEmpty || cfg == 'direct://') {
+          return ('DIRECT', '不使用代理，直接连接');
+        }
+        final idx = cfg.indexOf('://');
+        final scheme = idx > 0 ? cfg.substring(0, idx).toUpperCase() : 'PROXY';
+        final uri = Uri.tryParse(cfg);
+        if (uri != null && uri.host.isNotEmpty) {
+          final endpoint = uri.hasPort ? '${uri.host}:${uri.port}' : uri.host;
+          return (scheme, endpoint);
+        }
+        return (scheme, '已配置节点');
+      }
+
+      Map<String, dynamic>? selection;
+      try {
+        selection = await showPrismDialog<Map<String, dynamic>>(
+          context: context,
+          useRootNavigator: false,
+          builder: (dialogContext) => StatefulBuilder(
+            builder: (context, setDialog) {
+              final colors = prism.Theme.of(context).colorScheme;
+              final query = search.text.trim().toLowerCase();
+              final filteredProxies = proxies.where((proxy) {
+                if (selectedGroup == '__virtual__') return false;
+                if (selectedGroup == '__direct__' &&
+                    proxy['proxyConfig'] != 'direct://') {
+                  return false;
                 }
-              }
-            }
+                if (selectedGroup != '__all__' &&
+                    selectedGroup != '__direct__' &&
+                    (proxy['groupName'] ?? '').toString().trim() !=
+                        selectedGroup) {
+                  return false;
+                }
+                final text =
+                    '${proxy['proxyName'] ?? ''} ${proxy['proxyId'] ?? ''} ${proxy['groupName'] ?? ''} ${proxy['proxyConfig'] ?? ''}'
+                        .toLowerCase();
+                return query.isEmpty || text.contains(query);
+              }).toList();
+              final filteredGroups = virtualGroups.where((group) {
+                if (selectedGroup != '__all__' &&
+                    selectedGroup != '__virtual__') {
+                  return false;
+                }
+                final text =
+                    '${group['groupName'] ?? ''} ${group['groupId'] ?? ''}'
+                        .toLowerCase();
+                return query.isEmpty || text.contains(query);
+              }).toList();
 
-            Future<void> testAllVisible() async {
-              final ids = filteredProxies
-                  .map((p) => (p['proxyId'] ?? '').toString())
-                  .where((id) => id.isNotEmpty && id != '__direct__')
-                  .toList();
-              if (ids.isEmpty || testingAll) return;
-              setDialog(() => testingAll = true);
-              try {
-                final res = await AppBridge.call('BrowserProxyBatchTestSpeed', [
-                  ids,
-                  0,
-                ]);
-                if (res is List) {
-                  for (final row in res.whereType<Map>()) {
-                    final pid = (row['proxyId'] ?? '').toString();
-                    if (pid.isEmpty) continue;
-                    _proxySpeed.record(pid, row);
+              Future<void> testOne(String pid) async {
+                if (pid.isEmpty || testingIds.contains(pid)) return;
+                setDialog(() => testingIds.add(pid));
+                try {
+                  final res = await AppBridge.call('BrowserProxyTestSpeed', [
+                    pid,
+                  ]);
+                  if (res is Map) _proxySpeed.record(pid, res);
+                } catch (e) {
+                  _proxySpeed.record(pid, {'error': '$e'});
+                } finally {
+                  if (context.mounted) {
+                    setDialog(() => testingIds.remove(pid));
                   }
                 }
-              } catch (_) {
-              } finally {
-                if (context.mounted) setDialog(() => testingAll = false);
               }
-            }
 
-            return PrismDialog(
-              title: const Text('切换代理'),
-              content: SizedBox(
-                width: 600,
-                height: 480,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: PrismSearchBar(
-                            controller: search,
-                            hintText: '搜索代理名称、分组或配置',
-                            onChanged: (_) => setDialog(() {}),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        prism.OutlinedButton.icon(
-                          onPressed: testingAll ? null : testAllVisible,
-                          icon: testingAll
-                              ? const SizedBox.square(
-                                  dimension: 14,
-                                  child: PrismProgressIndicator(size: 14),
-                                )
-                              : const PrismGlyph(AntGlyphs.speed, size: 16),
-                          label: const Text('全部测速'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        spacing: 6,
+              Future<void> testAllVisible() async {
+                final ids = filteredProxies
+                    .map((p) => (p['proxyId'] ?? '').toString())
+                    .where((id) => id.isNotEmpty && id != '__direct__')
+                    .toList();
+                if (ids.isEmpty || testingAll) return;
+                setDialog(() => testingAll = true);
+                try {
+                  final res = await AppBridge.call(
+                    'BrowserProxyBatchTestSpeed',
+                    [ids, 0],
+                  );
+                  if (res is List) {
+                    for (final row in res.whereType<Map>()) {
+                      final pid = (row['proxyId'] ?? '').toString();
+                      if (pid.isEmpty) continue;
+                      _proxySpeed.record(pid, row);
+                    }
+                  }
+                } catch (_) {
+                } finally {
+                  if (context.mounted) setDialog(() => testingAll = false);
+                }
+              }
+
+              return PrismDialog(
+                title: const Text('切换代理'),
+                content: SizedBox(
+                  width: 640,
+                  height: 500,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
                         children: [
-                          PrismChip(
-                            label: const Text('全部'),
-                            selected: selectedGroup == '__all__',
-                            onPressed: () =>
-                                setDialog(() => selectedGroup = '__all__'),
-                          ),
-                          PrismChip(
-                            label: const Text('直连'),
-                            selected: selectedGroup == '__direct__',
-                            onPressed: () =>
-                                setDialog(() => selectedGroup = '__direct__'),
-                          ),
-                          if (virtualGroups.isNotEmpty)
-                            PrismChip(
-                              label: Text('虚拟分组 (${virtualGroups.length})'),
-                              selected: selectedGroup == '__virtual__',
-                              onPressed: () => setDialog(
-                                () => selectedGroup = '__virtual__',
-                              ),
+                          Expanded(
+                            child: PrismSearchBar(
+                              controller: search,
+                              hintText: '搜索代理名称、分组或节点…',
+                              onChanged: (_) => setDialog(() {}),
                             ),
-                          for (final g in entityGroups)
-                            PrismChip(
-                              label: Text(g),
-                              selected: selectedGroup == g,
-                              onPressed: () =>
-                                  setDialog(() => selectedGroup = g),
-                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          prism.OutlinedButton.icon(
+                            onPressed: testingAll ? null : testAllVisible,
+                            icon: testingAll
+                                ? const SizedBox.square(
+                                    dimension: 14,
+                                    child: PrismProgressIndicator(size: 14),
+                                  )
+                                : const PrismGlyph(AntGlyphs.speed, size: 16),
+                            label: Text(testingAll ? '测速中…' : '全部测速'),
+                          ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: ListView(
-                        children: [
-                          for (final proxy in filteredProxies)
-                            Builder(
-                              builder: (context) {
-                                final pid = (proxy['proxyId'] ?? '').toString();
-                                final isDirect =
-                                    proxy['proxyConfig'] == 'direct://';
-                                final (latency: lat, error: err) = _proxySpeed.current(pid);
-                                final isFailed = err != null && err.isNotEmpty;
-                                final isTesting = testingIds.contains(pid);
-                                return PrismListTile(
-                                  leading: PrismGlyph(
-                                    AntGlyphs.globe,
-                                    size: 18,
-                                    color: isFailed
-                                        ? PrismToneColors.of(
+                      const SizedBox(height: 12),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            PrismChip(
+                              label: const Text('全部'),
+                              selected: selectedGroup == '__all__',
+                              onPressed: () =>
+                                  setDialog(() => selectedGroup = '__all__'),
+                            ),
+                            PrismChip(
+                              label: const Text('直连'),
+                              selected: selectedGroup == '__direct__',
+                              onPressed: () =>
+                                  setDialog(() => selectedGroup = '__direct__'),
+                            ),
+                            if (virtualGroups.isNotEmpty)
+                              PrismChip(
+                                label: Text('虚拟分组 (${virtualGroups.length})'),
+                                selected: selectedGroup == '__virtual__',
+                                onPressed: () => setDialog(
+                                  () => selectedGroup = '__virtual__',
+                                ),
+                              ),
+                            for (final g in entityGroups)
+                              PrismChip(
+                                label: Text(g),
+                                selected: selectedGroup == g,
+                                onPressed: () =>
+                                    setDialog(() => selectedGroup = g),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Expanded(
+                        child: prism.Surface(
+                          color: colors.surfaceContainerLow,
+                          shape: prism.AppShape.lg,
+                          clipBehavior: Clip.antiAlias,
+                          child: filteredProxies.isEmpty &&
+                                  filteredGroups.isEmpty
+                              ? const PrismEmptyState(
+                                  title: '没有匹配的代理',
+                                  glyph: AntGlyphs.globe,
+                                )
+                              : ListView(
+                                  padding: const EdgeInsets.all(10),
+                                  children: [
+                                    for (final proxy in filteredProxies)
+                                      Builder(
+                                        builder: (context) {
+                                          final pid = (proxy['proxyId'] ?? '')
+                                              .toString();
+                                          final isDirect =
+                                              proxy['proxyConfig'] ==
+                                                  'direct://' ||
+                                              pid == '__direct__';
+                                          final isCurrent =
+                                              currentProxyMode != 'dynamic' &&
+                                              (isDirect
+                                                  ? (currentProxyId.isEmpty &&
+                                                          (currentProxyConfig
+                                                                  .isEmpty ||
+                                                              currentProxyConfig ==
+                                                                  'direct://')) ||
+                                                      currentProxyId ==
+                                                          '__direct__'
+                                                  : pid.isNotEmpty &&
+                                                      pid == currentProxyId);
+                                          final (latency: lat, error: err) =
+                                              _proxySpeed.current(pid);
+                                          final isFailed =
+                                              err != null && err.isNotEmpty;
+                                          final isTesting = testingIds.contains(
+                                            pid,
+                                          );
+                                          final (protocol, endpoint) =
+                                              proxyProtocolAndEndpoint(proxy);
+                                          final groupName =
+                                              (proxy['groupName'] ?? '')
+                                                  .toString()
+                                                  .trim();
+                                          final iconTone = PrismToneColors.of(
                                             context,
-                                            PrismTone.danger,
-                                          ).fg
-                                        : null,
-                                  ),
-                                  title: Text(
-                                    (proxy['proxyName'] ??
-                                            proxy['proxyId'] ??
-                                            '直连')
-                                        .toString(),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  subtitle: Text(
-                                    (proxy['groupName'] ??
-                                            proxy['proxyConfig'] ??
-                                            '')
-                                        .toString(),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  trailing: (!isDirect && pid.isNotEmpty)
-                                      ? Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          spacing: 6,
-                                          children: [
-                                            if (isTesting)
-                                              const PrismProgressIndicator(
-                                                size: 14,
-                                              )
-                                            else if (lat != null)
-                                              PrismBadge(
-                                                label: '${lat}ms',
-                                                tone: lat < 200
-                                                    ? PrismTone.success
-                                                    : lat < 500
-                                                    ? PrismTone.warning
-                                                    : PrismTone.danger,
-                                              )
-                                            else if (isFailed)
-                                              const PrismBadge(
-                                                label: '不可用',
-                                                tone: PrismTone.danger,
-                                              )
-                                            else
-                                              const PrismBadge(
-                                                label: '未测速',
-                                                tone: PrismTone.neutral,
-                                              ),
-                                            prism.IconButton(
-                                              tooltip: '测速',
-                                              onPressed: isTesting
-                                                  ? null
-                                                  : () => testOne(pid),
-                                              icon: const PrismGlyph(
-                                                AntGlyphs.speed,
-                                                size: 16,
+                                            isFailed
+                                                ? PrismTone.danger
+                                                : isCurrent
+                                                ? PrismTone.primary
+                                                : isDirect
+                                                ? PrismTone.info
+                                                : PrismTone.neutral,
+                                          );
+                                          return Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 10,
+                                            ),
+                                            child: PrismHoverCard(
+                                              radius: prism.AppCorner.lg,
+                                              lift: true,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 14,
+                                                    vertical: 12,
+                                                  ),
+                                              onPressed: isFailed
+                                                  ? () => showPrismNotice(
+                                                      context,
+                                                      '该代理测速失败，请先确认可用后再选择：$err',
+                                                    )
+                                                  : () => Navigator.pop(
+                                                      dialogContext,
+                                                      proxy,
+                                                    ),
+                                              child: Row(
+                                                children: [
+                                                  prism.Surface(
+                                                    color: iconTone.bg,
+                                                    shape: prism.AppShape.md,
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                            9,
+                                                          ),
+                                                      child: PrismGlyph(
+                                                        isDirect
+                                                            ? AntGlyphs.shield
+                                                            : AntGlyphs.globe,
+                                                        size: 18,
+                                                        color: iconTone.fg,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 12),
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Row(
+                                                          children: [
+                                                            Flexible(
+                                                              child: Text(
+                                                                (proxy['proxyName'] ??
+                                                                        proxy['proxyId'] ??
+                                                                        '直连')
+                                                                    .toString(),
+                                                                maxLines: 1,
+                                                                overflow:
+                                                                    TextOverflow
+                                                                        .ellipsis,
+                                                                style: prism
+                                                                    .AppTextStyle
+                                                                    .subheadline
+                                                                    .of(
+                                                                      context,
+                                                                      emphasized:
+                                                                          true,
+                                                                    ),
+                                                              ),
+                                                            ),
+                                                            if (isCurrent) ...[
+                                                              const SizedBox(
+                                                                width: 8,
+                                                              ),
+                                                              const PrismBadge(
+                                                                label: '当前',
+                                                                tone: PrismTone
+                                                                    .primary,
+                                                                dot: true,
+                                                              ),
+                                                            ],
+                                                            if (groupName
+                                                                .isNotEmpty) ...[
+                                                              const SizedBox(
+                                                                width: 8,
+                                                              ),
+                                                              PrismBadge(
+                                                                label:
+                                                                    groupName,
+                                                                tone: PrismTone
+                                                                    .neutral,
+                                                              ),
+                                                            ],
+                                                          ],
+                                                        ),
+                                                        const SizedBox(
+                                                          height: 6,
+                                                        ),
+                                                        Wrap(
+                                                          spacing: 8,
+                                                          runSpacing: 6,
+                                                          crossAxisAlignment:
+                                                              WrapCrossAlignment
+                                                                  .center,
+                                                          children: [
+                                                            PrismBadge(
+                                                              label: protocol,
+                                                              tone: PrismTone
+                                                                  .neutral,
+                                                            ),
+                                                            Text(
+                                                              endpoint,
+                                                              maxLines: 1,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: prism
+                                                                  .AppTextStyle
+                                                                  .caption1
+                                                                  .of(context)
+                                                                  .copyWith(
+                                                                    color: colors
+                                                                        .onSurfaceVariant,
+                                                                  ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  if (!isDirect &&
+                                                      pid.isNotEmpty) ...[
+                                                    const SizedBox(width: 12),
+                                                    if (isTesting)
+                                                      const PrismProgressIndicator(
+                                                        size: 16,
+                                                      )
+                                                    else if (lat != null)
+                                                      PrismBadge(
+                                                        label: '${lat}ms',
+                                                        tone: lat < 200
+                                                            ? PrismTone.success
+                                                            : lat < 500
+                                                            ? PrismTone.warning
+                                                            : PrismTone.danger,
+                                                        dot: true,
+                                                      )
+                                                    else if (isFailed)
+                                                      const PrismBadge(
+                                                        label: '不可用',
+                                                        tone: PrismTone.danger,
+                                                        dot: true,
+                                                      )
+                                                    else
+                                                      const PrismBadge(
+                                                        label: '未测速',
+                                                        tone: PrismTone.neutral,
+                                                        dot: true,
+                                                      ),
+                                                    const SizedBox(width: 8),
+                                                    prism.IconButton(
+                                                      tooltip: '测速',
+                                                      onPressed: isTesting
+                                                          ? null
+                                                          : () => testOne(pid),
+                                                      icon: const PrismGlyph(
+                                                        AntGlyphs.speed,
+                                                        size: 16,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
                                               ),
                                             ),
-                                          ],
-                                        )
-                                      : null,
-                                  onTap: isFailed
-                                      ? () => showPrismNotice(
-                                          context,
-                                          '该代理测速失败，请先确认可用后再选择：$err',
-                                        )
-                                      : () =>
-                                            Navigator.pop(dialogContext, proxy),
-                                );
-                              },
-                            ),
-                          for (final group in filteredGroups)
-                            PrismListTile(
-                              leading: const PrismGlyph(
-                                AntGlyphs.hub,
-                                size: 18,
-                              ),
-                              title: Text(
-                                '虚拟分组 · ${group['groupName'] ?? ''}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: Text(
-                                '${(group['memberProxyIds'] as List? ?? []).length} 个节点 · ${group['strategy'] == 'sticky' ? '代理保持' : '轮询'}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              onTap: () => Navigator.pop(dialogContext, {
-                                ...group,
-                                '_kind': 'virtual',
-                              }),
-                            ),
-                          if (filteredProxies.isEmpty && filteredGroups.isEmpty)
-                            const PrismEmptyState(
-                              title: '没有匹配的代理',
-                              glyph: AntGlyphs.globe,
-                            ),
-                        ],
+                                          );
+                                        },
+                                      ),
+                                    for (final group in filteredGroups)
+                                      Builder(
+                                        builder: (context) {
+                                          final gid = (group['groupId'] ?? '')
+                                              .toString();
+                                          final isCurrent =
+                                              gid.isNotEmpty &&
+                                              gid == currentProxyId;
+                                          final iconTone = PrismToneColors.of(
+                                            context,
+                                            isCurrent
+                                                ? PrismTone.primary
+                                                : PrismTone.info,
+                                          );
+                                          final memberCount =
+                                              (group['memberProxyIds'] as List? ??
+                                                      const [])
+                                                  .length;
+                                          final strategyLabel =
+                                              group['strategy'] == 'sticky'
+                                              ? '固定节点'
+                                              : '轮询调度';
+                                          return Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 10,
+                                            ),
+                                            child: PrismHoverCard(
+                                              radius: prism.AppCorner.lg,
+                                              lift: true,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 14,
+                                                    vertical: 12,
+                                                  ),
+                                              onPressed: () =>
+                                                  Navigator.pop(dialogContext, {
+                                                    ...group,
+                                                    '_kind': 'virtual',
+                                                  }),
+                                              child: Row(
+                                                children: [
+                                                  prism.Surface(
+                                                    color: iconTone.bg,
+                                                    shape: prism.AppShape.md,
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                            9,
+                                                          ),
+                                                      child: PrismGlyph(
+                                                        AntGlyphs.hub,
+                                                        size: 18,
+                                                        color: iconTone.fg,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 12),
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Row(
+                                                          children: [
+                                                            Flexible(
+                                                              child: Text(
+                                                                (group['groupName'] ??
+                                                                        '')
+                                                                    .toString(),
+                                                                maxLines: 1,
+                                                                overflow:
+                                                                    TextOverflow
+                                                                        .ellipsis,
+                                                                style: prism
+                                                                    .AppTextStyle
+                                                                    .subheadline
+                                                                    .of(
+                                                                      context,
+                                                                      emphasized:
+                                                                          true,
+                                                                    ),
+                                                              ),
+                                                            ),
+                                                            const SizedBox(
+                                                              width: 8,
+                                                            ),
+                                                            const PrismBadge(
+                                                              label: '虚拟分组',
+                                                              tone: PrismTone
+                                                                  .info,
+                                                            ),
+                                                            if (isCurrent) ...[
+                                                              const SizedBox(
+                                                                width: 8,
+                                                              ),
+                                                              const PrismBadge(
+                                                                label: '当前',
+                                                                tone: PrismTone
+                                                                    .primary,
+                                                                dot: true,
+                                                              ),
+                                                            ],
+                                                          ],
+                                                        ),
+                                                        const SizedBox(
+                                                          height: 6,
+                                                        ),
+                                                        Text(
+                                                          '$memberCount 个节点 · $strategyLabel',
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: prism
+                                                              .AppTextStyle
+                                                              .caption1
+                                                              .of(context)
+                                                              .copyWith(
+                                                                color: colors
+                                                                    .onSurfaceVariant,
+                                                              ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                  ],
+                                ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              actions: [
-                prism.TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('取消'),
-                ),
-              ],
-            );
-          },
-        ),
-      );
-      search.dispose();
+                actions: [
+                  prism.TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('取消'),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      } finally {
+        search.dispose();
+      }
       if (selection == null || !mounted) return;
       final kind = (selection['_kind'] ?? '').toString();
       final isVirtual = kind == 'virtual';
