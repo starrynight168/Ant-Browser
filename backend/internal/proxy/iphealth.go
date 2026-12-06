@@ -21,6 +21,7 @@ const (
 	ipHealthIPWhoisSource  = "ipwhois"
 	ipHealthTraceURL       = "https://www.cloudflare.com/cdn-cgi/trace"
 	ipHealthTraceParser    = "cloudflare_trace"
+	ipHealthPrimaryLimit   = 10 * time.Second
 	ipHealthFallbackLimit  = 5 * time.Second
 	maxIPHealthResponseLen = 256 * 1024
 )
@@ -85,7 +86,7 @@ func FetchIPHealthInfo(
 	}
 	defer releaseClient()
 
-	ctx, cancel := context.WithTimeout(context.Background(), target.Timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), target.Timeout+3*ipHealthFallbackLimit)
 	defer cancel()
 	return fetchIPHealthWithFallback(ctx, client, target, useDefaultTarget)
 }
@@ -108,16 +109,27 @@ func ipHealthTargetMetadata(target IPHealthConfig) map[string]interface{} {
 }
 
 func fetchIPHealthWithFallback(ctx context.Context, client *http.Client, target IPHealthConfig, useDefaultTarget bool) (map[string]interface{}, error) {
-	result, err := fetchIPHealthTarget(ctx, client, target)
-	if !useDefaultTarget || !errors.Is(err, errIPHealthChallenge) || ctx.Err() != nil {
+	primaryLimit := target.Timeout
+	if primaryLimit <= 0 || useDefaultTarget {
+		primaryLimit = ipHealthPrimaryLimit
+	}
+	primaryCtx, cancelPrimary := context.WithTimeout(ctx, primaryLimit)
+	result, err := fetchIPHealthTarget(primaryCtx, client, target)
+	cancelPrimary()
+	if err == nil || ctx.Err() != nil {
 		return result, err
 	}
+	primaryErr := err
 	fallbacks := []IPHealthConfig{
+		{URL: DefaultIPHealthURL, Source: "ip_health", Name: "IPPure", Parser: "json"},
 		{URL: ipHealthIPWhoisURL, Source: ipHealthIPWhoisSource, Name: "IPWhois", Parser: "json"},
 		{URL: ipHealthTraceURL, Source: ipHealthTraceParser, Name: "Cloudflare Trace", Parser: ipHealthTraceParser},
 	}
 	var failures []error
 	for _, fallback := range fallbacks {
+		if sameIPHealthURL(target.URL, fallback.URL) {
+			continue
+		}
 		if ctx.Err() != nil {
 			failures = append(failures, ctx.Err())
 			break
@@ -134,9 +146,18 @@ func fetchIPHealthWithFallback(ctx context.Context, client *http.Client, target 
 		}
 		return backup, nil
 	}
-	combined := fmt.Errorf("IPPure 要求浏览器验证（HTTP %v），备用查询失败：%w", result["_statusCode"], errors.Join(failures...))
+	combined := fmt.Errorf("%s 查询失败：%v；其他检测接口均失败：%w", ipHealthTargetMetadata(target)["_sourceName"], primaryErr, errors.Join(failures...))
 	result["error"] = combined.Error()
 	return result, combined
+}
+
+func sameIPHealthURL(a, b string) bool {
+	left, errLeft := url.Parse(strings.TrimSpace(a))
+	right, errRight := url.Parse(strings.TrimSpace(b))
+	if errLeft != nil || errRight != nil {
+		return strings.EqualFold(strings.TrimRight(a, "/"), strings.TrimRight(b, "/"))
+	}
+	return strings.EqualFold(left.Scheme, right.Scheme) && strings.EqualFold(left.Host, right.Host) && strings.TrimRight(left.EscapedPath(), "/") == strings.TrimRight(right.EscapedPath(), "/") && left.RawQuery == right.RawQuery
 }
 
 func fetchIPHealthTarget(ctx context.Context, client *http.Client, target IPHealthConfig) (map[string]interface{}, error) {

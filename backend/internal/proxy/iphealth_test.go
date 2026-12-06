@@ -42,6 +42,36 @@ func (transport ipHealthTestTransport) RoundTrip(req *http.Request) (*http.Respo
 	return transport(req)
 }
 
+func TestIPHealthFallbackAfterPrimaryTimeout(t *testing.T) {
+	var calls []string
+	client := &http.Client{Transport: ipHealthTestTransport(func(req *http.Request) (*http.Response, error) {
+		calls = append(calls, req.URL.String())
+		if req.URL.String() == DefaultIPHealthURL {
+			return nil, context.DeadlineExceeded
+		}
+		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"ip":"203.0.113.42","city":"Incheon"}`))}, nil
+	})}
+	result, err := fetchIPHealthWithFallback(context.Background(), client, IPHealthConfig{URL: DefaultIPHealthURL, Source: "ip_health", Parser: "json"}, true)
+	if err != nil || result["_source"] != "ipwhois" || !slices.Equal(calls, []string{DefaultIPHealthURL, ipHealthIPWhoisURL}) {
+		t.Fatalf("result=%v calls=%v error=%v", result, calls, err)
+	}
+}
+
+func TestIPHealthCustomTargetFallsBackInOrder(t *testing.T) {
+	var calls []string
+	client := &http.Client{Transport: ipHealthTestTransport(func(req *http.Request) (*http.Response, error) {
+		calls = append(calls, req.URL.String())
+		if req.URL.String() == ipHealthIPWhoisURL {
+			return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"ip":"203.0.113.42"}`))}, nil
+		}
+		return &http.Response{StatusCode: 503, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("unavailable"))}, nil
+	})}
+	result, err := fetchIPHealthWithFallback(context.Background(), client, IPHealthConfig{URL: "https://custom.example/ip", Source: "custom", Parser: "json"}, false)
+	if err != nil || result["_source"] != "ipwhois" || !slices.Equal(calls, []string{"https://custom.example/ip", DefaultIPHealthURL, ipHealthIPWhoisURL}) {
+		t.Fatalf("result=%v calls=%v error=%v", result, calls, err)
+	}
+}
+
 func TestIPHealthChallengeFallback(t *testing.T) {
 	const challenge = `<!DOCTYPE html><html><head><title>Just a moment...</title></head></html>`
 	const trace = "ip=203.0.113.42\nloc=KR\n"
@@ -65,9 +95,9 @@ func TestIPHealthChallengeFallback(t *testing.T) {
 		{name: "header challenge prefers city", isDefault: true, status: 403, challenge: true, primary: challenge, ipwhois: ipwhois, wantTargets: []string{ipHealthIPWhoisURL}, wantSource: ipHealthIPWhoisSource, wantName: "IPWhois"},
 		{name: "HTML challenge and IPWhois rate limit", isDefault: true, status: 403, primary: challenge, ipwhois: limited, trace: trace, wantTargets: []string{ipHealthIPWhoisURL, ipHealthTraceURL}, wantSource: ipHealthTraceParser, wantName: "Cloudflare Trace"},
 		{name: "IPWhois omits its IP", isDefault: true, status: 403, primary: challenge, ipwhois: `{"success":true,"city":"Incheon"}`, trace: trace, wantTargets: []string{ipHealthIPWhoisURL, ipHealthTraceURL}, wantSource: ipHealthTraceParser, wantName: "Cloudflare Trace"},
-		{name: "custom target challenge", status: 403, challenge: true, primary: challenge, wantError: "浏览器验证"},
-		{name: "ordinary forbidden HTML", isDefault: true, status: 403, primary: "<html>Forbidden</html>", wantError: "HTTP 403"},
-		{name: "both alternate queries fail", isDefault: true, status: 403, primary: challenge, ipwhois: limited, trace: "loc=KR", wantTargets: []string{ipHealthIPWhoisURL, ipHealthTraceURL}, wantError: "备用查询失败"},
+		{name: "explicit IPPure challenge", status: 403, challenge: true, primary: challenge, ipwhois: ipwhois, wantTargets: []string{ipHealthIPWhoisURL}, wantSource: ipHealthIPWhoisSource, wantName: "IPWhois"},
+		{name: "ordinary forbidden HTML", isDefault: true, status: 403, primary: "<html>Forbidden</html>", ipwhois: ipwhois, wantTargets: []string{ipHealthIPWhoisURL}, wantSource: ipHealthIPWhoisSource, wantName: "IPWhois"},
+		{name: "both alternate queries fail", isDefault: true, status: 403, primary: challenge, ipwhois: limited, trace: "loc=KR", wantTargets: []string{ipHealthIPWhoisURL, ipHealthTraceURL}, wantError: "其他检测接口均失败"},
 		{name: "default success", isDefault: true, status: 200, primary: `{"ip":"198.51.100.10","fraudScore":12}`, wantSource: "ip_health", wantName: "IPPure"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
