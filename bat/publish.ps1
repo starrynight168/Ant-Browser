@@ -555,6 +555,7 @@ function New-WindowsStaging {
     New-Item -ItemType Directory -Path $stagingUiDir -Force | Out-Null
     Copy-Item -Path (Join-Path $flutterRelease "*") -Destination $stagingUiDir -Recurse -Force
     Copy-Item -LiteralPath $binaryPath -Destination (Join-Path $stagingDir "ant-chrome.exe") -Force
+    Copy-Item -LiteralPath (Join-Path $repoRoot "LICENSE") -Destination (Join-Path $stagingDir "LICENSE") -Force
     if (-not (Test-Path -LiteralPath (Join-Path $stagingDir "ant-chrome.exe") -PathType Leaf)) {
         throw "staging 中缺少 ant-chrome.exe"
     }
