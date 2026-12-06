@@ -2603,9 +2603,14 @@ socks5://user:password@proxy.example.com:1080''',
           : <String, dynamic>{};
       _ipHealthResults[id] = row;
       if (mounted) setState(() {});
+      final error = (row['error'] ?? '未知错误').toString();
+      final timedOut = error.toLowerCase().contains('deadline exceeded') ||
+          error.toLowerCase().contains('client.timeout');
       final message = row['ok'] == true
           ? 'IP 检查完成：${_formatIpHealthLabel(row)}'
-          : 'IP 检查失败：${row['error'] ?? '未知错误'}';
+          : timedOut
+          ? 'IP 检查失败：请求超时或检测接口不可用，请检查代理连接后重试'
+          : 'IP 检查失败：$error';
       if (mounted) showPrismNotice(context, message);
     } catch (error) {
       if (mounted) showPrismNotice(context, error.toString());
