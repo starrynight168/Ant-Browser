@@ -1254,20 +1254,17 @@ class _CoresPageState extends State<CoresPage> {
     );
     final actionWidgets = <Widget>[
       prism.PopupAnchor(
-        targetBuilder: (open) => PrismHoverMotion(
-          enabled: !_busy,
-          child: prism.FilledButton(
-            onPressed: _busy ? null : open,
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                PrismGlyph(AntGlyphs.add, size: 15),
-                SizedBox(width: 6),
-                Text('添加内核'),
-                SizedBox(width: 4),
-                PrismGlyph(AntGlyphs.chevronDown, size: 14),
-              ],
-            ),
+        targetBuilder: (open) => prism.FilledButton(
+          onPressed: _busy ? null : open,
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PrismGlyph(AntGlyphs.add, size: 15),
+              SizedBox(width: 6),
+              Text('添加内核'),
+              SizedBox(width: 4),
+              PrismGlyph(AntGlyphs.chevronDown, size: 14),
+            ],
           ),
         ),
         popupBuilder: (_) => prism.PopupMenu(
@@ -1294,24 +1291,6 @@ class _CoresPageState extends State<CoresPage> {
             ),
           ],
         ),
-      ),
-      PrismPopupMenuButton<String>(
-        tooltip: '更多内核操作',
-        enabled: !_busy,
-        onSelected: (value) {
-          switch (value) {
-            case 'capability':
-              _showCapabilityTableModal();
-              break;
-            case 'refresh':
-              _load();
-              break;
-          }
-        },
-        itemBuilder: (_) => const [
-          PrismMenuItem(value: 'capability', child: Text('内核能力表')),
-          PrismMenuItem(value: 'refresh', child: Text('刷新内核列表')),
-        ],
       ),
     ];
 
@@ -1871,6 +1850,11 @@ class _CoresPageState extends State<CoresPage> {
                   },
                   child: const Text('重置筛选'),
                 ),
+              prism.IconButton(
+                tooltip: '刷新内核列表',
+                onPressed: _busy ? null : _load,
+                icon: const PrismGlyph(AntGlyphs.refresh, size: 16),
+              ),
               PrismBadge(
                 label: '${filteredCores.length} 个',
                 tone: filteredCores.isEmpty
