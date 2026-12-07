@@ -1253,37 +1253,46 @@ class _CoresPageState extends State<CoresPage> {
       ),
     );
     final actionWidgets = <Widget>[
-      prism.TonalButtonGroup(
-        size: prism.TonalButtonSize.section,
-        children: [
-          prism.IconButton(
-            tooltip: '扫描本地内核',
-            onPressed: _busy ? null : _scan,
-            icon: const PrismGlyph(AntGlyphs.locationSearch, size: 17),
+      prism.PopupAnchor(
+        targetBuilder: (open) => PrismHoverMotion(
+          enabled: !_busy,
+          child: prism.FilledButton(
+            onPressed: _busy ? null : open,
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PrismGlyph(AntGlyphs.add, size: 15),
+                SizedBox(width: 6),
+                Text('添加内核'),
+                SizedBox(width: 4),
+                PrismGlyph(AntGlyphs.chevronDown, size: 14),
+              ],
+            ),
           ),
-          prism.IconButton(
-            tooltip: '导入本地内核',
-            onPressed: _busy ? null : _import,
-            icon: const PrismGlyph(AntGlyphs.folder, size: 17),
-          ),
-          prism.IconButton(
-            tooltip: '添加内核路径',
-            onPressed: _busy ? null : () => _edit(),
-            icon: const PrismGlyph(AntGlyphs.add, size: 17),
-          ),
-        ],
-      ),
-      PrismTonalButton.icon(
-        onPressed: _busy ? null : _editSettings,
-        icon: const PrismGlyph(AntGlyphs.tune, size: 15),
-        child: const Text('全局设置'),
-      ),
-      PrismHoverMotion(
-        enabled: !_busy,
-        child: prism.FilledButton.icon(
-          onPressed: _busy ? null : () => _openDownloadModal(),
-          icon: const PrismGlyph(AntGlyphs.download, size: 15),
-          label: const Text('下载内核'),
+        ),
+        popupBuilder: (_) => prism.PopupMenu(
+          items: [
+            prism.PopupMenuItem(
+              label: '下载在线内核',
+              glyph: AntGlyphs.download,
+              onPressed: _busy ? null : () => _openDownloadModal(),
+            ),
+            prism.PopupMenuItem(
+              label: '扫描本地内核',
+              glyph: AntGlyphs.locationSearch,
+              onPressed: _busy ? null : _scan,
+            ),
+            prism.PopupMenuItem(
+              label: '导入本地内核',
+              glyph: AntGlyphs.folder,
+              onPressed: _busy ? null : _import,
+            ),
+            prism.PopupMenuItem(
+              label: '手动添加路径',
+              glyph: AntGlyphs.add,
+              onPressed: _busy ? null : () => _edit(),
+            ),
+          ],
         ),
       ),
       PrismPopupMenuButton<String>(
@@ -1294,21 +1303,14 @@ class _CoresPageState extends State<CoresPage> {
             case 'capability':
               _showCapabilityTableModal();
               break;
-            case 'settings-toggle':
-              setState(() => _settingsExpanded = !_settingsExpanded);
-              break;
             case 'refresh':
               _load();
               break;
           }
         },
-        itemBuilder: (_) => [
-          const PrismMenuItem(value: 'capability', child: Text('内核能力表')),
-          PrismMenuItem(
-            value: 'settings-toggle',
-            child: Text(_settingsExpanded ? '收起全局设置' : '查看全局设置'),
-          ),
-          const PrismMenuItem(value: 'refresh', child: Text('刷新内核列表')),
+        itemBuilder: (_) => const [
+          PrismMenuItem(value: 'capability', child: Text('内核能力表')),
+          PrismMenuItem(value: 'refresh', child: Text('刷新内核列表')),
         ],
       ),
     ];
@@ -1457,97 +1459,174 @@ class _CoresPageState extends State<CoresPage> {
       ),
     );
 
-    return PrismSectionCard(
-      title: '全局浏览器设置',
-      glyph: AntGlyphs.tune,
+    return PrismHoverCard(
       staggerIndex: 5,
       staggerDelay: const Duration(milliseconds: 45),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      actions: [
-        prism.TextButton.icon(
-          onPressed: _showCapabilityTableModal,
-          icon: const PrismGlyph(AntGlyphs.gridView, size: 14),
-          label: const Text('内核能力表'),
-        ),
-        prism.OutlinedButton.icon(
-          onPressed: _busy ? null : _editSettings,
-          icon: const PrismGlyph(AntGlyphs.edit, size: 14),
-          label: const Text('编辑设置'),
-        ),
-        prism.IconButton(
-          tooltip: '收起',
-          onPressed: () => setState(() => _settingsExpanded = false),
-          icon: const PrismGlyph(AntGlyphs.chevronUp, size: 16),
-        ),
-      ],
+      radius: prism.AppCorner.xl,
+      padding: EdgeInsets.zero,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 10,
-            children: [
-              PrismBadge(
-                label: lightStartEnabled ? '轻启动：开启' : '轻启动：关闭',
-                tone: lightStartEnabled ? PrismTone.success : PrismTone.neutral,
-              ),
-              PrismBadge(
-                label: restoreLastSession ? '恢复上次标签页：开启' : '恢复上次标签页：关闭',
-                tone: restoreLastSession ? PrismTone.info : PrismTone.neutral,
-              ),
-              PrismBadge(
-                label: '就绪超时 ${readyTimeout}ms',
-                tone: PrismTone.neutral,
-              ),
-              PrismBadge(
-                label: '稳定窗口 ${stableWindow}ms',
-                tone: PrismTone.neutral,
-              ),
-              PrismBadge(
-                label: bridgeCustomDns.isEmpty ? '桥接 DNS：跟随订阅' : '桥接 DNS：自定义',
-                tone: bridgeCustomDns.isEmpty
-                    ? PrismTone.neutral
-                    : PrismTone.primary,
-              ),
-            ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          PrismGlyph(
+                            AntGlyphs.tune,
+                            size: 16,
+                            color: colors.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '全局浏览器设置',
+                            style: prism.AppTextStyle.subheadline.of(
+                              context,
+                              emphasized: true,
+                            ),
+                          ),
+                        ],
+                      ),
+                      PrismBadge(
+                        label: lightStartEnabled ? '轻启动：开启' : '轻启动：关闭',
+                        tone: lightStartEnabled
+                            ? PrismTone.success
+                            : PrismTone.neutral,
+                      ),
+                      PrismBadge(
+                        label: bridgeCustomDns.isEmpty
+                            ? '桥接 DNS：跟随订阅'
+                            : '桥接 DNS：自定义',
+                        tone: bridgeCustomDns.isEmpty
+                            ? PrismTone.neutral
+                            : PrismTone.primary,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    prism.TextButton.icon(
+                      onPressed: _showCapabilityTableModal,
+                      icon: const PrismGlyph(AntGlyphs.gridView, size: 14),
+                      label: const Text('内核能力表'),
+                    ),
+                    prism.TextButton.icon(
+                      onPressed: _busy ? null : _editSettings,
+                      icon: const PrismGlyph(AntGlyphs.edit, size: 14),
+                      label: const Text('编辑'),
+                    ),
+                    prism.TextButton.icon(
+                      onPressed: () =>
+                          setState(() => _settingsExpanded = !_settingsExpanded),
+                      icon: PrismGlyph(
+                        _settingsExpanded
+                            ? AntGlyphs.chevronUp
+                            : AntGlyphs.chevronDown,
+                        size: 14,
+                      ),
+                      label: Text(_settingsExpanded ? '收起' : '展开'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 14),
-          prism.Surface(
-            color: colors.surfaceContainerLow,
-            shape: prism.AppShape.lg,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 10,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  kvRow('用户数据目录', userDataRoot.isEmpty ? '默认目录' : userDataRoot),
-                  kvRow(
-                    '默认启动页',
-                    startUrls.isEmpty ? '未配置' : startUrls.join(' · '),
+          PrismCollapsible(
+            expanded: _settingsExpanded,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const prism.Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 8,
+                        children: [
+                          PrismBadge(
+                            label: restoreLastSession
+                                ? '恢复上次标签页：开启'
+                                : '恢复上次标签页：关闭',
+                            tone: restoreLastSession
+                                ? PrismTone.info
+                                : PrismTone.neutral,
+                          ),
+                          PrismBadge(
+                            label: '就绪超时 ${readyTimeout}ms',
+                            tone: PrismTone.neutral,
+                          ),
+                          PrismBadge(
+                            label: '稳定窗口 ${stableWindow}ms',
+                            tone: PrismTone.neutral,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      prism.Surface(
+                        color: colors.surfaceContainerLow,
+                        shape: prism.AppShape.lg,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              kvRow(
+                                '用户数据目录',
+                                userDataRoot.isEmpty ? '默认目录' : userDataRoot,
+                              ),
+                              kvRow(
+                                '默认启动页',
+                                startUrls.isEmpty
+                                    ? '未配置'
+                                    : startUrls.join(' · '),
+                              ),
+                              kvRow(
+                                '自定义桥接 DNS',
+                                bridgeCustomDns.isEmpty
+                                    ? '跟随节点/订阅 DNS'
+                                    : bridgeCustomDns.replaceAll('\n', ' · '),
+                              ),
+                              kvRow(
+                                '默认指纹参数',
+                                fingerprintArgs.isEmpty
+                                    ? '未配置'
+                                    : '${fingerprintArgs.length} 项（${fingerprintArgs.take(2).join(', ')}${fingerprintArgs.length > 2 ? '…' : ''}）',
+                              ),
+                              kvRow(
+                                '默认启动参数',
+                                launchArgs.isEmpty
+                                    ? '未配置'
+                                    : '${launchArgs.length} 项（${launchArgs.take(2).join(', ')}${launchArgs.length > 2 ? '…' : ''}）',
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  kvRow(
-                    '自定义桥接 DNS',
-                    bridgeCustomDns.isEmpty
-                        ? '跟随节点/订阅 DNS'
-                        : bridgeCustomDns.replaceAll('\n', ' · '),
-                  ),
-                  kvRow(
-                    '默认指纹参数',
-                    fingerprintArgs.isEmpty
-                        ? '未配置'
-                        : '${fingerprintArgs.length} 项（${fingerprintArgs.take(2).join(', ')}${fingerprintArgs.length > 2 ? '…' : ''}）',
-                  ),
-                  kvRow(
-                    '默认启动参数',
-                    launchArgs.isEmpty
-                        ? '未配置'
-                        : '${launchArgs.length} 项（${launchArgs.take(2).join(', ')}${launchArgs.length > 2 ? '…' : ''}）',
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ],
@@ -1877,13 +1956,8 @@ class _CoresPageState extends State<CoresPage> {
           ],
           const SizedBox(height: 16),
           _buildToolbar(context),
-          PrismCollapsible(
-            expanded: _settingsExpanded,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: _buildCoreSettingsCard(context),
-            ),
-          ),
+          const SizedBox(height: 16),
+          _buildCoreSettingsCard(context),
           const SizedBox(height: 16),
           Expanded(child: _buildCoresListCard(context, filteredCores)),
         ],
