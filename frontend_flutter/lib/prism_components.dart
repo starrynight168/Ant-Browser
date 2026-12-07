@@ -425,21 +425,27 @@ class _PrismStaggerInState extends State<PrismStaggerIn>
       child: widget.child,
       builder: (context, child) {
         final spec = PrismMotionSpec.current;
-        if (!spec.enabled || _controller.value >= 1.0) {
-          return child!;
+        if (!spec.enabled) {
+          return Opacity(
+            opacity: 1.0,
+            child: Transform.translate(offset: Offset.zero, child: child),
+          );
         }
-        final v = _controller.value;
-        final lift = spec.liftCurve.transform(v);
-        final opacity = Curves.easeOut.transform((v / 0.62).clamp(0.0, 1.0));
-        final dx = ((1 - lift) * spec.staggerOffsetX).roundToDouble();
-        final dy = ((1 - lift) * spec.staggerOffsetY).roundToDouble();
-        Widget current = (dx == 0 && dy == 0)
-            ? child!
-            : Transform.translate(offset: Offset(dx, dy), child: child);
-        if (opacity < 0.999) {
-          current = Opacity(opacity: opacity, child: current);
-        }
-        return current;
+        final v = _controller.value.clamp(0.0, 1.0);
+        final lift = v >= 1.0 ? 1.0 : spec.liftCurve.transform(v);
+        final opacity = v >= 1.0
+            ? 1.0
+            : Curves.easeOut.transform((v / 0.62).clamp(0.0, 1.0));
+        final dx = v >= 1.0
+            ? 0.0
+            : ((1 - lift) * spec.staggerOffsetX).roundToDouble();
+        final dy = v >= 1.0
+            ? 0.0
+            : ((1 - lift) * spec.staggerOffsetY).roundToDouble();
+        return Opacity(
+          opacity: opacity,
+          child: Transform.translate(offset: Offset(dx, dy), child: child),
+        );
       },
     );
   }
@@ -670,7 +676,10 @@ class PrismSlideThroughTransition extends StatelessWidget {
       builder: (context, child) {
         final spec = PrismMotionSpec.current;
         if (!spec.enabled) {
-          return secondary.value > 0 ? const SizedBox.shrink() : child!;
+          return Opacity(
+            opacity: secondary.value > 0 ? 0.0 : 1.0,
+            child: Transform.translate(offset: Offset.zero, child: child),
+          );
         }
         if (secondary.value > 0) {
           final p = Curves.easeOutCubic
@@ -678,28 +687,22 @@ class PrismSlideThroughTransition extends StatelessWidget {
               .clamp(0.0, 1.0);
           final opacity = (1 - p).clamp(0.0, 1.0);
           final dy = (-spec.pageExitY * p).roundToDouble();
-          Widget current = dy == 0
-              ? child!
-              : Transform.translate(offset: Offset(0, dy), child: child);
-          if (opacity < 0.999) {
-            current = Opacity(opacity: opacity, child: current);
-          }
-          return current;
+          return Opacity(
+            opacity: opacity,
+            child: Transform.translate(offset: Offset(0, dy), child: child),
+          );
         }
-        if (primary.value >= 1.0) {
-          return child!;
-        }
-        final t = ((primary.value - 0.16) / 0.84).clamp(0.0, 1.0);
-        final lift = spec.liftCurve.transform(t);
-        final fade = Curves.easeOut.transform((t / 0.55).clamp(0.0, 1.0));
-        final dy = ((1 - lift) * spec.pageEnterY).roundToDouble();
-        Widget current = dy == 0
-            ? child!
-            : Transform.translate(offset: Offset(0, dy), child: child);
-        if (fade < 0.999) {
-          current = Opacity(opacity: fade, child: current);
-        }
-        return current;
+        final done = primary.value >= 1.0;
+        final t = done ? 1.0 : ((primary.value - 0.16) / 0.84).clamp(0.0, 1.0);
+        final lift = done ? 1.0 : spec.liftCurve.transform(t);
+        final fade = done
+            ? 1.0
+            : Curves.easeOut.transform((t / 0.55).clamp(0.0, 1.0));
+        final dy = done ? 0.0 : ((1 - lift) * spec.pageEnterY).roundToDouble();
+        return Opacity(
+          opacity: fade,
+          child: Transform.translate(offset: Offset(0, dy), child: child),
+        );
       },
     );
   }
@@ -738,9 +741,10 @@ class PrismBarTransition extends StatelessWidget {
       builder: (context, child) {
         final spec = PrismMotionSpec.current;
         if (!spec.enabled) {
-          return animation.status == AnimationStatus.reverse
-              ? const SizedBox.shrink()
-              : child!;
+          return Opacity(
+            opacity: animation.status == AnimationStatus.reverse ? 0.0 : 1.0,
+            child: Transform.translate(offset: Offset.zero, child: child),
+          );
         }
         final v = animation.value.clamp(0.0, 1.0);
         if (animation.status == AnimationStatus.reverse) {
@@ -749,28 +753,22 @@ class PrismBarTransition extends StatelessWidget {
               .clamp(0.0, 1.0);
           final opacity = (1 - p).clamp(0.0, 1.0);
           final dx = (-spec.barExitX * p).roundToDouble();
-          Widget current = dx == 0
-              ? child!
-              : Transform.translate(offset: Offset(dx, 0), child: child);
-          if (opacity < 0.999) {
-            current = Opacity(opacity: opacity, child: current);
-          }
-          return current;
+          return Opacity(
+            opacity: opacity,
+            child: Transform.translate(offset: Offset(dx, 0), child: child),
+          );
         }
-        if (v >= 1.0) {
-          return child!;
-        }
-        final t = ((v - 0.16) / 0.84).clamp(0.0, 1.0);
-        final spring = spec.springCurve.transform(t);
-        final fade = Curves.easeOut.transform((t / 0.51).clamp(0.0, 1.0));
-        final dx = ((1 - spring) * spec.barEnterX).roundToDouble();
-        Widget current = dx == 0
-            ? child!
-            : Transform.translate(offset: Offset(dx, 0), child: child);
-        if (fade < 0.999) {
-          current = Opacity(opacity: fade, child: current);
-        }
-        return current;
+        final done = v >= 1.0;
+        final t = done ? 1.0 : ((v - 0.16) / 0.84).clamp(0.0, 1.0);
+        final spring = done ? 1.0 : spec.springCurve.transform(t);
+        final fade = done
+            ? 1.0
+            : Curves.easeOut.transform((t / 0.51).clamp(0.0, 1.0));
+        final dx = done ? 0.0 : ((1 - spring) * spec.barEnterX).roundToDouble();
+        return Opacity(
+          opacity: fade,
+          child: Transform.translate(offset: Offset(dx, 0), child: child),
+        );
       },
     );
   }
