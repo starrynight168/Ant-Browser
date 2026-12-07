@@ -1573,13 +1573,21 @@ class _PopupAnchorState extends State<PopupAnchor> {
       return;
     }
     final snapshot = ValueNotifier<ui.Image?>(null);
+    final rawSourceColor = widget.bare ? Colors.transparent : _sourceColor();
+    // Translucent button fills (e.g. tinted FilledButton / TonalButton) are
+    // already baked into the captured snapshot image; painting the morphing
+    // backdrop with the same translucent color underneath doubles the alpha
+    // and causes offset double-pill ghosting and a dark flash on return.
+    final effectiveSourceColor = rawSourceColor.a < 1.0
+        ? Colors.transparent
+        : rawSourceColor;
     final route = _route = AnchoredPopupRoute<void>(
       barrierLabel: UiLocalizations.of(context).close,
       builder: (context) => widget.popupBuilder(context),
       anchorOf: _sourceRect,
       placement: widget.placement,
       elevated: ElevatedSurfaceTheme.isIn(context),
-      sourceColor: widget.bare ? Colors.transparent : _sourceColor(),
+      sourceColor: effectiveSourceColor,
       sourceImage: snapshot,
       bareSource: widget.bare,
     );
