@@ -1255,7 +1255,7 @@ class _BrowserListPageState extends State<BrowserListPage> {
   bool _reloading = false;
   bool _initialEditStarted = false;
   bool _silentRefreshInFlight = false;
-  bool _filtersCollapsed = false;
+  bool _filtersCollapsed = true;
   String? _error;
   String? _busyProfile;
   Timer? _profileRefreshTimer;
@@ -1273,7 +1273,7 @@ class _BrowserListPageState extends State<BrowserListPage> {
     final savedView = AppBridge.readStorage('browser:viewMode');
     if (savedView == 'card') _viewMode = 'card';
     _filtersCollapsed =
-        AppBridge.readStorage('browser:headerCollapsed') == 'true';
+        AppBridge.readStorage('browser:headerCollapsed') != 'false';
     final savedFilters = AppBridge.readStorage('browser:filters');
     if (savedFilters.isNotEmpty) {
       try {
@@ -1911,10 +1911,26 @@ class _BrowserListPageState extends State<BrowserListPage> {
                                                           children: [
                                                             Flexible(
                                                               child: Text(
-                                                                (proxy['proxyName'] ??
-                                                                        proxy['proxyId'] ??
-                                                                        '直连')
-                                                                    .toString(),
+                                                                () {
+                                                                  final name =
+                                                                      (proxy['proxyName'] ??
+                                                                              '')
+                                                                          .toString()
+                                                                          .trim();
+                                                                  if (name
+                                                                      .isNotEmpty) {
+                                                                    return name;
+                                                                  }
+                                                                  final fallbackId =
+                                                                      (proxy['proxyId'] ??
+                                                                              '')
+                                                                          .toString()
+                                                                          .trim();
+                                                                  return fallbackId
+                                                                          .isNotEmpty
+                                                                      ? fallbackId
+                                                                      : '直连';
+                                                                }(),
                                                                 maxLines: 1,
                                                                 overflow:
                                                                     TextOverflow
@@ -2305,7 +2321,10 @@ class _BrowserListPageState extends State<BrowserListPage> {
   String _profileCoreLabel(Map<String, dynamic> profile) {
     final id = _resolvedCoreId(profile);
     final core = _cores.where((item) => item['coreId']?.toString() == id);
-    if (core.isNotEmpty) return (core.first['coreName'] ?? id).toString();
+    if (core.isNotEmpty) {
+      final coreName = (core.first['coreName'] ?? '').toString().trim();
+      if (coreName.isNotEmpty) return coreName;
+    }
     return id.isEmpty ? '使用默认内核' : id;
   }
 
@@ -2465,7 +2484,8 @@ class _BrowserListPageState extends State<BrowserListPage> {
 
   Widget _profileGridCard(Map<String, dynamic> profile, {int index = 0}) {
     final id = (profile['profileId'] ?? '').toString();
-    final name = (profile['profileName'] ?? '未命名实例').toString();
+    final rawName = (profile['profileName'] ?? '').toString().trim();
+    final name = rawName.isEmpty ? '未命名实例' : rawName;
     final running = profile['running'] == true;
     final tags = (profile['tags'] as List? ?? [])
         .map((tag) => tag.toString())
@@ -4514,8 +4534,15 @@ class _BrowserListPageState extends State<BrowserListPage> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      (profile['sourceProfileName'] ?? '未命名实例')
-                                          .toString(),
+                                      () {
+                                        final sourceName =
+                                            (profile['sourceProfileName'] ?? '')
+                                                .toString()
+                                                .trim();
+                                        return sourceName.isEmpty
+                                            ? '未命名实例'
+                                            : sourceName;
+                                      }(),
                                       style: prism.AppTextStyle.subheadline.of(
                                         context,
                                         emphasized: true,
@@ -4985,9 +5012,16 @@ class _BrowserListPageState extends State<BrowserListPage> {
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
                                                 Text(
-                                                  (row['profileName'] ??
-                                                          '未命名实例')
-                                                      .toString(),
+                                                  () {
+                                                    final trashName =
+                                                        (row['profileName'] ??
+                                                                '')
+                                                            .toString()
+                                                            .trim();
+                                                    return trashName.isEmpty
+                                                        ? '未命名实例'
+                                                        : trashName;
+                                                  }(),
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,

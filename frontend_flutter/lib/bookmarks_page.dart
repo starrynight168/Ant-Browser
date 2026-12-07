@@ -45,6 +45,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
   final List<_BookmarkEntry> _entries = [];
   final _searchController = TextEditingController();
   int _nextId = 1;
+  bool _protectedExpanded = false;
   bool _loading = true;
   bool _saving = false;
   bool _syncing = false;
@@ -349,6 +350,9 @@ class _BookmarksPageState extends State<BookmarksPage> {
         subtitle: protectedEntries.any((e) => e.openOnStart) ? '启动时打开' : null,
         glyph: AntGlyphs.shield,
         tone: PrismTone.success,
+        onPressed: protectedEntries.isEmpty
+            ? null
+            : () => setState(() => _protectedExpanded = !_protectedExpanded),
         staggerIndex: 2,
         staggerDelay: const Duration(milliseconds: 45),
       ),
@@ -385,11 +389,6 @@ class _BookmarksPageState extends State<BookmarksPage> {
           icon: const PrismGlyph(AntGlyphs.save, size: 15),
           child: Text(_saving ? '保存中' : '保存'),
         ),
-      ),
-      prism.IconButton(
-        tooltip: '刷新',
-        onPressed: _loading ? null : _load,
-        icon: const PrismGlyph(AntGlyphs.refresh, size: 17),
       ),
       PrismPopupMenuButton<String>(
         tooltip: '更多操作',
@@ -467,6 +466,108 @@ class _BookmarksPageState extends State<BookmarksPage> {
     );
   }
 
+  Widget _buildProtectedBar(
+    BuildContext context,
+    List<_BookmarkEntry> filteredProtected,
+  ) {
+    final colors = prism.Theme.of(context).colorScheme;
+    final openOnStart = filteredProtected.any((e) => e.openOnStart);
+    return PrismHoverCard(
+      staggerIndex: 5,
+      staggerDelay: const Duration(milliseconds: 45),
+      radius: prism.AppCorner.xl,
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          PrismGlyph(
+                            AntGlyphs.shield,
+                            size: 16,
+                            color: colors.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '内置检测',
+                            style: prism.AppTextStyle.subheadline.of(
+                              context,
+                              emphasized: true,
+                            ),
+                          ),
+                        ],
+                      ),
+                      PrismBadge(
+                        label: '${filteredProtected.length} 项',
+                        tone: PrismTone.info,
+                      ),
+                      PrismBadge(
+                        label: openOnStart ? '启动时打开：开启' : '启动时打开：关闭',
+                        tone: openOnStart
+                            ? PrismTone.success
+                            : PrismTone.neutral,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                prism.TextButton.icon(
+                  onPressed: () => setState(
+                    () => _protectedExpanded = !_protectedExpanded,
+                  ),
+                  icon: PrismGlyph(
+                    _protectedExpanded
+                        ? AntGlyphs.chevronUp
+                        : AntGlyphs.chevronDown,
+                    size: 14,
+                  ),
+                  label: Text(_protectedExpanded ? '收起' : '展开'),
+                ),
+              ],
+            ),
+          ),
+          PrismCollapsible(
+            expanded: _protectedExpanded,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const prism.Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < filteredProtected.length; i++)
+                        _buildBookmarkRow(
+                          filteredProtected[i],
+                          protected: true,
+                          margin: i == filteredProtected.length - 1
+                              ? EdgeInsets.zero
+                              : const EdgeInsets.only(bottom: 14),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final protectedEntries = _protectedEntries;
@@ -496,24 +597,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (filteredProtected.isNotEmpty) ...[
-                        PrismSectionCard(
-                          title: '内置检测',
-                          glyph: AntGlyphs.shield,
-                          staggerIndex: 5,
-                          staggerDelay: const Duration(milliseconds: 45),
-                          child: Column(
-                            children: [
-                              for (var i = 0; i < filteredProtected.length; i++)
-                                _buildBookmarkRow(
-                                  filteredProtected[i],
-                                  protected: true,
-                                  margin: i == filteredProtected.length - 1
-                                      ? EdgeInsets.zero
-                                      : const EdgeInsets.only(bottom: 14),
-                                ),
-                            ],
-                          ),
-                        ),
+                        _buildProtectedBar(context, filteredProtected),
                         const SizedBox(height: 16),
                       ],
                       Expanded(
@@ -550,6 +634,14 @@ class _BookmarksPageState extends State<BookmarksPage> {
                                     tone: filteredRegular.isEmpty
                                         ? PrismTone.neutral
                                         : PrismTone.primary,
+                                  ),
+                                  prism.IconButton(
+                                    tooltip: '刷新书签列表',
+                                    onPressed: _loading ? null : _load,
+                                    icon: const PrismGlyph(
+                                      AntGlyphs.refresh,
+                                      size: 16,
+                                    ),
                                   ),
                                 ],
                                 padding: const EdgeInsets.fromLTRB(

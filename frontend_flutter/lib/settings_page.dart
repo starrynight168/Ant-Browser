@@ -1071,28 +1071,31 @@ class _SettingsPageState extends State<SettingsPage> {
     final automationInstalling = automationStatus['installing'] == true;
     final bundledOnly = _nodeSource == 'bundled';
 
+    final runtimeVersion = '${automationStatus['runtimeVersion'] ?? ''}'.trim();
+    final nodeVersion = '${automationStatus['nodeVersion'] ?? ''}'.trim();
+    final playwrightVersion = '${automationStatus['playwrightVersion'] ?? ''}'
+        .trim();
+    final nodeResolution = '${automationStatus['nodeResolution'] ?? ''}'.trim();
+    final nodePath = '${automationStatus['nodePath'] ?? ''}'.trim();
+    final runtimeDir = '${automationStatus['runtimeDir'] ?? ''}'.trim();
+    final systemNodePath = '${automationStatus['systemNodePath'] ?? ''}'.trim();
+    final systemNodeError = '${automationStatus['systemNodeError'] ?? ''}'
+        .trim();
+
     final runtimeDetails = <(String, String)>[
-      if ('${automationStatus['runtimeVersion'] ?? ''}'.isNotEmpty)
-        ('运行时版本', '${automationStatus['runtimeVersion']}'),
-      if ('${automationStatus['nodeVersion'] ?? ''}'.isNotEmpty)
-        ('Node 版本', '${automationStatus['nodeVersion']}'),
-      if ('${automationStatus['playwrightVersion'] ?? ''}'.isNotEmpty)
-        ('Playwright 版本', '${automationStatus['playwrightVersion']}'),
-      if ('${automationStatus['nodeResolution'] ?? ''}'.isNotEmpty)
-        ('Node 解析来源', '${automationStatus['nodeResolution']}'),
-      if ('${automationStatus['nodePath'] ?? ''}'.isNotEmpty)
-        ('Node 路径', '${automationStatus['nodePath']}'),
-      if ('${automationStatus['runtimeDir'] ?? ''}'.isNotEmpty)
-        ('运行时目录', '${automationStatus['runtimeDir']}'),
+      if (runtimeVersion.isNotEmpty) ('运行时版本', runtimeVersion),
+      if (nodeVersion.isNotEmpty) ('Node 版本', nodeVersion),
+      if (playwrightVersion.isNotEmpty) ('Playwright 版本', playwrightVersion),
+      if (nodeResolution.isNotEmpty) ('Node 解析来源', nodeResolution),
+      if (nodePath.isNotEmpty) ('Node 路径', nodePath),
+      if (runtimeDir.isNotEmpty) ('运行时目录', runtimeDir),
       if (automationStatus.containsKey('systemNodeDetected'))
         (
           '系统 Node 检测',
           automationStatus['systemNodeDetected'] == true ? '已检测到' : '未检测到',
         ),
-      if ('${automationStatus['systemNodePath'] ?? ''}'.isNotEmpty)
-        ('系统 Node 路径', '${automationStatus['systemNodePath']}'),
-      if ('${automationStatus['systemNodeError'] ?? ''}'.isNotEmpty)
-        ('系统 Node 错误', '${automationStatus['systemNodeError']}'),
+      if (systemNodePath.isNotEmpty) ('系统 Node 路径', systemNodePath),
+      if (systemNodeError.isNotEmpty) ('系统 Node 错误', systemNodeError),
     ];
 
     return Column(
@@ -1117,19 +1120,19 @@ class _SettingsPageState extends State<SettingsPage> {
               staggerIndex: _staggerSeq++,
               staggerDelay: const Duration(milliseconds: 55),
             ),
-            if ('${automationStatus['nodeVersion'] ?? ''}'.isNotEmpty)
+            if (nodeVersion.isNotEmpty)
               PrismMetricTile(
                 label: 'Node 版本',
-                value: '${automationStatus['nodeVersion']}',
+                value: nodeVersion,
                 glyph: AntGlyphs.code,
                 tone: PrismTone.info,
                 staggerIndex: _staggerSeq++,
                 staggerDelay: const Duration(milliseconds: 55),
               ),
-            if ('${automationStatus['playwrightVersion'] ?? ''}'.isNotEmpty)
+            if (playwrightVersion.isNotEmpty)
               PrismMetricTile(
                 label: 'Playwright',
-                value: '${automationStatus['playwrightVersion']}',
+                value: playwrightVersion,
                 glyph: AntGlyphs.bolt,
                 tone: PrismTone.primary,
                 staggerIndex: _staggerSeq++,

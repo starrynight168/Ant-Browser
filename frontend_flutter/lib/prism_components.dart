@@ -1562,7 +1562,9 @@ class PrismMetricTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = prism.Theme.of(context).colorScheme;
     final palette = PrismToneColors.of(context, tone);
-    final hasSubtitle = subtitle != null && subtitle!.isNotEmpty;
+    final displayValue = value.trim().isEmpty ? '—' : value.trim();
+    final displaySubtitle = subtitle?.trim();
+    final hasSubtitle = displaySubtitle != null && displaySubtitle.isNotEmpty;
     final textColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -1577,7 +1579,7 @@ class PrismMetricTile extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          value,
+          displayValue,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: prism.AppTextStyle.title3
@@ -1587,7 +1589,7 @@ class PrismMetricTile extends StatelessWidget {
         if (showSubtitle && hasSubtitle) ...[
           const SizedBox(height: 6),
           Text(
-            subtitle!,
+            displaySubtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: prism.AppTextStyle.caption2
@@ -1659,7 +1661,7 @@ class PrismMetricTile extends StatelessWidget {
       ),
     );
     final card = !showSubtitle && hasSubtitle
-        ? prism.Tooltip(message: subtitle!, child: baseCard)
+        ? prism.Tooltip(message: displaySubtitle, child: baseCard)
         : baseCard;
     final result = onPressed == null
         ? card

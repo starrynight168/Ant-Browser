@@ -136,35 +136,6 @@ class _TagsPageState extends State<TagsPage> {
     _registerNewTag(trimmed);
   }
 
-  Future<void> _createTag() async {
-    final controller = TextEditingController();
-    final value = await showPrismDialog<String>(
-      context: context,
-      useRootNavigator: false,
-      builder: (context) => PrismDialog(
-        title: const Text('新建标签'),
-        content: PrismTextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const PrismInputDecoration(labelText: '标签名称'),
-          onSubmitted: (text) => Navigator.pop(context, text),
-        ),
-        actions: [
-          prism.TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-          prism.FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('创建'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (value != null) _registerNewTag(value);
-  }
-
   Future<void> _renameTag(String oldName) async {
     final controller = TextEditingController(text: oldName);
     final value = await showPrismDialog<String>(
@@ -398,10 +369,11 @@ class _TagsPageState extends State<TagsPage> {
                             glyph: AntGlyphs.tag,
                           ),
                           actions: [
-                            prism.IconButton(
-                              tooltip: '新建标签',
-                              onPressed: _createTag,
-                              icon: const PrismGlyph(AntGlyphs.add, size: 18),
+                            PrismBadge(
+                              label: '${tags.length}',
+                              tone: tags.isEmpty
+                                  ? PrismTone.neutral
+                                  : PrismTone.primary,
                             ),
                           ],
                           padding: const EdgeInsets.fromLTRB(16, 12, 14, 10),
@@ -626,15 +598,6 @@ class _TagsPageState extends State<TagsPage> {
                                 ],
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            prism.IconButton(
-                              tooltip: '刷新',
-                              onPressed: _saving ? null : _load,
-                              icon: const PrismGlyph(
-                                AntGlyphs.refresh,
-                                size: 17,
-                              ),
-                            ),
                           ],
                         ),
                       ),
@@ -663,6 +626,14 @@ class _TagsPageState extends State<TagsPage> {
                                     tone: profiles.isEmpty
                                         ? PrismTone.neutral
                                         : PrismTone.primary,
+                                  ),
+                                  prism.IconButton(
+                                    tooltip: '刷新实例列表',
+                                    onPressed: _saving ? null : _load,
+                                    icon: const PrismGlyph(
+                                      AntGlyphs.refresh,
+                                      size: 16,
+                                    ),
                                   ),
                                 ],
                                 padding: const EdgeInsets.fromLTRB(
@@ -860,7 +831,12 @@ class _TagsPageState extends State<TagsPage> {
                                                                     Expanded(
                                                                       flex: 5,
                                                                       child: Text(
-                                                                        '${profile['profileName'] ?? '未命名实例'}',
+                                                                        '${profile['profileName'] ?? ''}'
+                                                                                .trim()
+                                                                                .isEmpty
+                                                                            ? '未命名实例'
+                                                                            : '${profile['profileName']}'
+                                                                                  .trim(),
                                                                         maxLines:
                                                                             1,
                                                                         overflow:

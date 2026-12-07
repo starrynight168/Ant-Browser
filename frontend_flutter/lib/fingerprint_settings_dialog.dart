@@ -88,6 +88,7 @@ Future<void> showFingerprintArgsDialog({
     if (arg == '--disable-non-proxied-udp') return false;
     return !recognized.any((prefix) => arg.startsWith(prefix));
   }).toList();
+  var presetsExpanded = false;
   var resolutionCustomMode = !const <String>{
     '',
     '1920,1080',
@@ -433,325 +434,371 @@ Future<void> showFingerprintArgsDialog({
                   ),
                   const SizedBox(height: 12),
                 ],
-                Row(
-                  children: [
-                    const Expanded(child: Text('快速预设')),
-                    prism.TextButton.icon(
-                      onPressed: () {
-                        showPrismDialog<void>(
-                          context: context,
-                          useRootNavigator: false,
-                          builder: (helpContext) => PrismDialog(
-                            title: const Text('原始参数使用方式'),
-                            content: SizedBox(
-                              width: 820,
-                              height: 480,
-                              child: ListView(
-                                children: [
-                                  for (final row in const <(String, String, String)>[
-                                    (
-                                      '--fingerprint=<seed>',
-                                      '指纹种子；留空时按实例 ID 自动生成',
-                                      '--fingerprint=123456',
-                                    ),
-                                    (
-                                      '--fingerprint-brand=<brand>',
-                                      '浏览器品牌，影响 UA / UA-CH 品牌口径',
-                                      '--fingerprint-brand=Chrome',
-                                    ),
-                                    (
-                                      '--fingerprint-brand-version=<version>',
-                                      '浏览器版本；检测时按主版本口径匹配',
-                                      '--fingerprint-brand-version=144.0.7559.132',
-                                    ),
-                                    (
-                                      '--fingerprint-platform=<platform>',
-                                      '系统平台画像；支持 windows、macos、linux',
-                                      '--fingerprint-platform=windows',
-                                    ),
-                                    (
-                                      '--fingerprint-platform-version=<version>',
-                                      '系统版本；检测时按 UA / UA-CH 可见版本匹配',
-                                      '--fingerprint-platform-version=10.0.0',
-                                    ),
-                                    (
-                                      '--lang=<locale>',
-                                      '主语言；同时补默认 Accept-Language',
-                                      '--lang=ja-JP',
-                                    ),
-                                    (
-                                      '--accept-lang=<list>',
-                                      '语言列表，逗号分隔',
-                                      '--accept-lang=ja-JP,ja',
-                                    ),
-                                    (
-                                      '--timezone=<iana>',
-                                      '使用 IANA 时区名',
-                                      '--timezone=Asia/Tokyo',
-                                    ),
-                                    (
-                                      '--window-size=<w,h>',
-                                      '启动窗口尺寸，格式为宽,高',
-                                      '--window-size=1600,900',
-                                    ),
-                                    (
-                                      '--fingerprint-hardware-concurrency=<n>',
-                                      'CPU 核心数；1 到 128 的整数',
-                                      '--fingerprint-hardware-concurrency=8',
-                                    ),
-                                    (
-                                      '--disable-non-proxied-udp',
-                                      '禁用非代理 UDP，降低 WebRTC 泄漏风险',
-                                      '--disable-non-proxied-udp',
-                                    ),
-                                    (
-                                      '--webrtc-ip-handling-policy=<policy>',
-                                      'WebRTC IP 暴露策略',
-                                      '--webrtc-ip-handling-policy=default_public_interface_only',
-                                    ),
-                                    (
-                                      '--fingerprinting-canvas-image-data-noise',
-                                      '启用 Canvas ImageData 噪声',
-                                      '--fingerprinting-canvas-image-data-noise',
-                                    ),
-                                    (
-                                      '--fingerprinting-client-rects-noise',
-                                      '启用 ClientRects 噪声',
-                                      '--fingerprinting-client-rects-noise',
-                                    ),
-                                    (
-                                      '--disable-spoofing=<items>',
-                                      '排除伪装项；font、audio、canvas、clientrects、gpu',
-                                      '--disable-spoofing=font,audio',
-                                    ),
-                                  ])
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 8,
-                                      ),
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          SizedBox(
-                                            width: 235,
-                                            child: prism.SelectableText(row.$1),
-                                          ),
-                                          Expanded(child: Text(row.$2)),
-                                          const SizedBox(width: 12),
-                                          SizedBox(
-                                            width: 230,
-                                            child: prism.SelectableText(row.$3),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                ],
+                PrismHoverCard(
+                  radius: prism.AppCorner.lg,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          const PrismGlyph(AntGlyphs.bolt, size: 15),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '快速预设（13 项常用画像）',
+                              style: prism.AppTextStyle.footnote.of(
+                                context,
+                                emphasized: true,
                               ),
                             ),
-                            actions: [
+                          ),
+                          prism.TextButton.icon(
+                            onPressed: () {
+                              showPrismDialog<void>(
+                                context: context,
+                                useRootNavigator: false,
+                                builder: (helpContext) => PrismDialog(
+                                  title: const Text('原始参数使用方式'),
+                                  content: SizedBox(
+                                    width: 820,
+                                    height: 480,
+                                    child: ListView(
+                                      children: [
+                                        for (final row in const <(String, String, String)>[
+                                          (
+                                            '--fingerprint=<seed>',
+                                            '指纹种子；留空时按实例 ID 自动生成',
+                                            '--fingerprint=123456',
+                                          ),
+                                          (
+                                            '--fingerprint-brand=<brand>',
+                                            '浏览器品牌，影响 UA / UA-CH 品牌口径',
+                                            '--fingerprint-brand=Chrome',
+                                          ),
+                                          (
+                                            '--fingerprint-brand-version=<version>',
+                                            '浏览器版本；检测时按主版本口径匹配',
+                                            '--fingerprint-brand-version=144.0.7559.132',
+                                          ),
+                                          (
+                                            '--fingerprint-platform=<platform>',
+                                            '系统平台画像；支持 windows、macos、linux',
+                                            '--fingerprint-platform=windows',
+                                          ),
+                                          (
+                                            '--fingerprint-platform-version=<version>',
+                                            '系统版本；检测时按 UA / UA-CH 可见版本匹配',
+                                            '--fingerprint-platform-version=10.0.0',
+                                          ),
+                                          (
+                                            '--lang=<locale>',
+                                            '主语言；同时补默认 Accept-Language',
+                                            '--lang=ja-JP',
+                                          ),
+                                          (
+                                            '--accept-lang=<list>',
+                                            '语言列表，逗号分隔',
+                                            '--accept-lang=ja-JP,ja',
+                                          ),
+                                          (
+                                            '--timezone=<iana>',
+                                            '使用 IANA 时区名',
+                                            '--timezone=Asia/Tokyo',
+                                          ),
+                                          (
+                                            '--window-size=<w,h>',
+                                            '启动窗口尺寸，格式为宽,高',
+                                            '--window-size=1600,900',
+                                          ),
+                                          (
+                                            '--fingerprint-hardware-concurrency=<n>',
+                                            'CPU 核心数；1 到 128 的整数',
+                                            '--fingerprint-hardware-concurrency=8',
+                                          ),
+                                          (
+                                            '--disable-non-proxied-udp',
+                                            '禁用非代理 UDP，降低 WebRTC 泄漏风险',
+                                            '--disable-non-proxied-udp',
+                                          ),
+                                          (
+                                            '--webrtc-ip-handling-policy=<policy>',
+                                            'WebRTC IP 暴露策略',
+                                            '--webrtc-ip-handling-policy=default_public_interface_only',
+                                          ),
+                                          (
+                                            '--fingerprinting-canvas-image-data-noise',
+                                            '启用 Canvas ImageData 噪声',
+                                            '--fingerprinting-canvas-image-data-noise',
+                                          ),
+                                          (
+                                            '--fingerprinting-client-rects-noise',
+                                            '启用 ClientRects 噪声',
+                                            '--fingerprinting-client-rects-noise',
+                                          ),
+                                          (
+                                            '--disable-spoofing=<items>',
+                                            '排除伪装项；font、audio、canvas、clientrects、gpu',
+                                            '--disable-spoofing=font,audio',
+                                          ),
+                                        ])
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 8,
+                                            ),
+                                            child: Row(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                SizedBox(
+                                                  width: 235,
+                                                  child: prism.SelectableText(
+                                                    row.$1,
+                                                  ),
+                                                ),
+                                                Expanded(child: Text(row.$2)),
+                                                const SizedBox(width: 12),
+                                                SizedBox(
+                                                  width: 230,
+                                                  child: prism.SelectableText(
+                                                    row.$3,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  actions: [
+                                    prism.TextButton(
+                                      onPressed: () =>
+                                          Navigator.pop(helpContext),
+                                      child: const Text('关闭'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                            icon: const PrismGlyph(AntGlyphs.info, size: 15),
+                            label: const Text('参数帮助'),
+                          ),
+                          const SizedBox(width: 4),
+                          prism.TextButton.icon(
+                            onPressed: () => setDialog(
+                              () => presetsExpanded = !presetsExpanded,
+                            ),
+                            icon: PrismGlyph(
+                              presetsExpanded
+                                  ? AntGlyphs.chevronUp
+                                  : AntGlyphs.chevronDown,
+                              size: 15,
+                            ),
+                            label: Text(presetsExpanded ? '收起' : '展开'),
+                          ),
+                        ],
+                      ),
+                      PrismCollapsible(
+                        expanded: presetsExpanded,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Wrap(
+                            spacing: 10,
+                            runSpacing: 8,
+                            children: [
                               prism.TextButton(
-                                onPressed: () => Navigator.pop(helpContext),
-                                child: const Text('关闭'),
+                                onPressed: () => setDialog(
+                                  () => applyPreset(
+                                    brand: 'Chrome',
+                                    platform: 'windows',
+                                    platformVersion: '10.0.0',
+                                    language: 'en-US',
+                                    timezone: 'America/New_York',
+                                    resolution: '1920,1080',
+                                    cpu: '8',
+                                  ),
+                                ),
+                                child: const Text('美国 Windows Chrome'),
+                              ),
+                              prism.TextButton(
+                                onPressed: () => setDialog(
+                                  () => applyPreset(
+                                    brand: 'Chrome',
+                                    platform: 'macos',
+                                    platformVersion: '15.2.0',
+                                    language: 'ja-JP',
+                                    timezone: 'Asia/Tokyo',
+                                    resolution: '1440,900',
+                                    cpu: '8',
+                                  ),
+                                ),
+                                child: const Text('日本 macOS Chrome'),
+                              ),
+                              prism.TextButton(
+                                onPressed: () => setDialog(
+                                  () => applyPreset(
+                                    brand: 'Edge',
+                                    platform: 'windows',
+                                    platformVersion: '10.0.0',
+                                    language: 'en-GB',
+                                    timezone: 'Europe/London',
+                                    resolution: '1920,1080',
+                                    cpu: '8',
+                                  ),
+                                ),
+                                child: const Text('英国 Windows Edge'),
+                              ),
+                              prism.TextButton(
+                                onPressed: () => setDialog(
+                                  () => applyPreset(
+                                    brand: 'Chrome',
+                                    platform: 'windows',
+                                    platformVersion: '10.0.0',
+                                    language: 'zh-CN',
+                                    timezone: 'Asia/Shanghai',
+                                    resolution: '1920,1080',
+                                    cpu: '8',
+                                  ),
+                                ),
+                                child: const Text('Windows Chrome 办公'),
+                              ),
+                              prism.TextButton(
+                                onPressed: () => setDialog(
+                                  () => applyPreset(
+                                    brand: 'Chrome',
+                                    platform: 'windows',
+                                    platformVersion: '10.0.0',
+                                    language: 'en-US',
+                                    timezone: 'America/New_York',
+                                    resolution: '2560,1440',
+                                    cpu: '16',
+                                  ),
+                                ),
+                                child: const Text('Windows Chrome 游戏主机'),
+                              ),
+                              prism.TextButton(
+                                onPressed: () => setDialog(
+                                  () => applyPreset(
+                                    brand: 'Chrome',
+                                    platform: 'macos',
+                                    platformVersion: '15.2.0',
+                                    language: 'zh-CN',
+                                    timezone: 'Asia/Shanghai',
+                                    resolution: '2560,1440',
+                                    cpu: '10',
+                                  ),
+                                ),
+                                child: const Text('macOS Chrome 设计师'),
+                              ),
+                              prism.TextButton(
+                                onPressed: () => setDialog(
+                                  () => applyPreset(
+                                    brand: 'Chrome',
+                                    platform: 'windows',
+                                    platformVersion: '10.0.0',
+                                    language: 'en-SG',
+                                    timezone: 'Asia/Singapore',
+                                    resolution: '1920,1080',
+                                    cpu: '8',
+                                  ),
+                                ),
+                                child: const Text('新加坡 Windows Chrome'),
+                              ),
+                              prism.TextButton(
+                                onPressed: () => setDialog(
+                                  () => applyPreset(
+                                    brand: 'Chrome',
+                                    platform: 'linux',
+                                    platformVersion: '',
+                                    language: 'de-DE',
+                                    timezone: 'Europe/Berlin',
+                                    resolution: '1920,1080',
+                                    cpu: '12',
+                                  ),
+                                ),
+                                child: const Text('德国 Linux Chrome'),
+                              ),
+                              prism.TextButton(
+                                onPressed: () => setDialog(
+                                  () => applyPreset(
+                                    brand: 'Edge',
+                                    platform: 'windows',
+                                    platformVersion: '',
+                                    language: 'zh-CN',
+                                    timezone: 'Asia/Shanghai',
+                                    resolution: '1366,768',
+                                    cpu: '4',
+                                  ),
+                                ),
+                                child: const Text('Windows Edge 企业'),
+                              ),
+                              prism.TextButton(
+                                onPressed: () => setDialog(
+                                  () => applyPreset(
+                                    brand: 'Chrome',
+                                    platform: 'windows',
+                                    platformVersion: '',
+                                    language: 'en-US',
+                                    timezone: 'America/Los_Angeles',
+                                    resolution: '1920,1080',
+                                    cpu: '8',
+                                  ),
+                                ),
+                                child: const Text('美国 Windows Chrome（西海岸）'),
+                              ),
+                              prism.TextButton(
+                                onPressed: () => setDialog(
+                                  () => applyPreset(
+                                    brand: 'Chrome',
+                                    platform: 'macos',
+                                    platformVersion: '',
+                                    language: 'ja-JP',
+                                    timezone: 'Asia/Tokyo',
+                                    resolution: '1440,900',
+                                    cpu: '8',
+                                  ),
+                                ),
+                                child: const Text('日本 macOS Chrome 标准'),
+                              ),
+                              prism.TextButton(
+                                onPressed: () => setDialog(
+                                  () => applyPreset(
+                                    brand: 'Chrome',
+                                    platform: 'windows',
+                                    platformVersion: '',
+                                    language: 'en-GB',
+                                    timezone: 'Europe/London',
+                                    resolution: '1920,1080',
+                                    cpu: '8',
+                                  ),
+                                ),
+                                child: const Text('英国 Windows Chrome 办公'),
+                              ),
+                              prism.TextButton(
+                                onPressed: () => setDialog(
+                                  () => applyPreset(
+                                    brand: 'Chrome',
+                                    platform: 'macos',
+                                    platformVersion: '',
+                                    language: 'en-US',
+                                    timezone: 'America/New_York',
+                                    resolution: '1440,900',
+                                    cpu: '8',
+                                  ),
+                                ),
+                                child: const Text('美国 macOS Chrome 教育'),
                               ),
                             ],
                           ),
-                        );
-                      },
-                      icon: const PrismGlyph(AntGlyphs.info, size: 15),
-                      label: const Text('参数帮助'),
-                    ),
-                  ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 8,
-                  children: [
-                    prism.TextButton(
-                      onPressed: () => setDialog(
-                        () => applyPreset(
-                          brand: 'Chrome',
-                          platform: 'windows',
-                          platformVersion: '10.0.0',
-                          language: 'en-US',
-                          timezone: 'America/New_York',
-                          resolution: '1920,1080',
-                          cpu: '8',
-                        ),
-                      ),
-                      child: const Text('美国 Windows Chrome'),
-                    ),
-                    prism.TextButton(
-                      onPressed: () => setDialog(
-                        () => applyPreset(
-                          brand: 'Chrome',
-                          platform: 'macos',
-                          platformVersion: '15.2.0',
-                          language: 'ja-JP',
-                          timezone: 'Asia/Tokyo',
-                          resolution: '1440,900',
-                          cpu: '8',
-                        ),
-                      ),
-                      child: const Text('日本 macOS Chrome'),
-                    ),
-                    prism.TextButton(
-                      onPressed: () => setDialog(
-                        () => applyPreset(
-                          brand: 'Edge',
-                          platform: 'windows',
-                          platformVersion: '10.0.0',
-                          language: 'en-GB',
-                          timezone: 'Europe/London',
-                          resolution: '1920,1080',
-                          cpu: '8',
-                        ),
-                      ),
-                      child: const Text('英国 Windows Edge'),
-                    ),
-                    prism.TextButton(
-                      onPressed: () => setDialog(
-                        () => applyPreset(
-                          brand: 'Chrome',
-                          platform: 'windows',
-                          platformVersion: '10.0.0',
-                          language: 'zh-CN',
-                          timezone: 'Asia/Shanghai',
-                          resolution: '1920,1080',
-                          cpu: '8',
-                        ),
-                      ),
-                      child: const Text('Windows Chrome 办公'),
-                    ),
-                    prism.TextButton(
-                      onPressed: () => setDialog(
-                        () => applyPreset(
-                          brand: 'Chrome',
-                          platform: 'windows',
-                          platformVersion: '10.0.0',
-                          language: 'en-US',
-                          timezone: 'America/New_York',
-                          resolution: '2560,1440',
-                          cpu: '16',
-                        ),
-                      ),
-                      child: const Text('Windows Chrome 游戏主机'),
-                    ),
-                    prism.TextButton(
-                      onPressed: () => setDialog(
-                        () => applyPreset(
-                          brand: 'Chrome',
-                          platform: 'macos',
-                          platformVersion: '15.2.0',
-                          language: 'zh-CN',
-                          timezone: 'Asia/Shanghai',
-                          resolution: '2560,1440',
-                          cpu: '10',
-                        ),
-                      ),
-                      child: const Text('macOS Chrome 设计师'),
-                    ),
-                    prism.TextButton(
-                      onPressed: () => setDialog(
-                        () => applyPreset(
-                          brand: 'Chrome',
-                          platform: 'windows',
-                          platformVersion: '10.0.0',
-                          language: 'en-SG',
-                          timezone: 'Asia/Singapore',
-                          resolution: '1920,1080',
-                          cpu: '8',
-                        ),
-                      ),
-                      child: const Text('新加坡 Windows Chrome'),
-                    ),
-                    prism.TextButton(
-                      onPressed: () => setDialog(
-                        () => applyPreset(
-                          brand: 'Chrome',
-                          platform: 'linux',
-                          platformVersion: '',
-                          language: 'de-DE',
-                          timezone: 'Europe/Berlin',
-                          resolution: '1920,1080',
-                          cpu: '12',
-                        ),
-                      ),
-                      child: const Text('德国 Linux Chrome'),
-                    ),
-                    prism.TextButton(
-                      onPressed: () => setDialog(
-                        () => applyPreset(
-                          brand: 'Edge',
-                          platform: 'windows',
-                          platformVersion: '',
-                          language: 'zh-CN',
-                          timezone: 'Asia/Shanghai',
-                          resolution: '1366,768',
-                          cpu: '4',
-                        ),
-                      ),
-                      child: const Text('Windows Edge 企业'),
-                    ),
-                    prism.TextButton(
-                      onPressed: () => setDialog(
-                        () => applyPreset(
-                          brand: 'Chrome',
-                          platform: 'windows',
-                          platformVersion: '',
-                          language: 'en-US',
-                          timezone: 'America/Los_Angeles',
-                          resolution: '1920,1080',
-                          cpu: '8',
-                        ),
-                      ),
-                      child: const Text('美国 Windows Chrome（西海岸）'),
-                    ),
-                    prism.TextButton(
-                      onPressed: () => setDialog(
-                        () => applyPreset(
-                          brand: 'Chrome',
-                          platform: 'macos',
-                          platformVersion: '',
-                          language: 'ja-JP',
-                          timezone: 'Asia/Tokyo',
-                          resolution: '1440,900',
-                          cpu: '8',
-                        ),
-                      ),
-                      child: const Text('日本 macOS Chrome 标准'),
-                    ),
-                    prism.TextButton(
-                      onPressed: () => setDialog(
-                        () => applyPreset(
-                          brand: 'Chrome',
-                          platform: 'windows',
-                          platformVersion: '',
-                          language: 'en-GB',
-                          timezone: 'Europe/London',
-                          resolution: '1920,1080',
-                          cpu: '8',
-                        ),
-                      ),
-                      child: const Text('英国 Windows Chrome 办公'),
-                    ),
-                    prism.TextButton(
-                      onPressed: () => setDialog(
-                        () => applyPreset(
-                          brand: 'Chrome',
-                          platform: 'macos',
-                          platformVersion: '',
-                          language: 'en-US',
-                          timezone: 'America/New_York',
-                          resolution: '1440,900',
-                          cpu: '8',
-                        ),
-                      ),
-                      child: const Text('美国 macOS Chrome 教育'),
-                    ),
-                  ],
-                ),
+                const SizedBox(height: 10),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [

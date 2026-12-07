@@ -266,10 +266,9 @@ class _AboutPageState extends State<AboutPage> {
     try {
       final config = await AppBridge.call('GetAppConfig');
       if (mounted) {
-        setState(
-          () =>
-              _version = config is Map ? '${config['version'] ?? '未知'}' : '未知',
-        );
+        final rawVersion =
+            config is Map ? '${config['version'] ?? ''}'.trim() : '';
+        setState(() => _version = rawVersion.isEmpty ? '未知' : rawVersion);
       }
     } catch (_) {
       if (mounted) setState(() => _version = '未知');

@@ -30,8 +30,9 @@ Future<void> showFingerprintCapabilityDialog({
       .toList();
   final currentLabel = versions
       .where((v) => v['key'] == currentKey)
-      .map((v) => (v['label'] ?? '').toString())
+      .map((v) => (v['label'] ?? '').toString().trim())
       .firstOrNull;
+  final updatedAt = (table['updatedAt'] ?? '').toString().trim();
 
   await showPrismDialog<void>(
     context: context,
@@ -52,12 +53,12 @@ Future<void> showFingerprintCapabilityDialog({
                   label: currentLabel != null && currentLabel.isNotEmpty
                       ? '$kernelBadgePrefix：$currentLabel'
                       : '$kernelBadgePrefix：未识别',
-                  tone: currentLabel != null
+                  tone: currentLabel != null && currentLabel.isNotEmpty
                       ? PrismTone.primary
                       : PrismTone.neutral,
                 ),
                 PrismBadge(
-                  label: '能力表更新：${table['updatedAt'] ?? '-'}',
+                  label: '能力表更新：${updatedAt.isEmpty ? '-' : updatedAt}',
                   tone: PrismTone.neutral,
                 ),
               ],
@@ -81,8 +82,14 @@ Future<void> showFingerprintCapabilityDialog({
                       .whereType<Map>()
                       .map((e) => Map<String, dynamic>.from(e))
                       .toList();
+                  final groupLabel = (group['label'] ?? '').toString().trim();
+                  final groupKey = (group['key'] ?? '').toString().trim();
                   return PrismSectionCard(
-                    title: (group['label'] ?? group['key'] ?? '').toString(),
+                    title: groupLabel.isNotEmpty
+                        ? groupLabel
+                        : groupKey.isNotEmpty
+                        ? groupKey
+                        : '未命名分组',
                     glyph: AntGlyphs.tune,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,

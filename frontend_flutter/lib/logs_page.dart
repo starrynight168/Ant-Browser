@@ -528,54 +528,48 @@ class _LogsPageState extends State<LogsPage> {
         icon: const PrismGlyph(AntGlyphs.tune, size: 15),
         child: Text(advancedCount > 0 ? '高级筛选 ($advancedCount)' : '高级筛选'),
       ),
-      prism.TonalButtonGroup(
-        size: prism.TonalButtonSize.section,
-        children: [
-          prism.IconButton(
-            tooltip: '刷新',
-            onPressed: _loading ? null : _load,
-            icon: const PrismGlyph(AntGlyphs.refresh, size: 17),
+      prism.PopupAnchor(
+        targetBuilder: (open) => prism.OutlinedButton(
+          onPressed: filtered.isEmpty ? null : open,
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PrismGlyph(AntGlyphs.download, size: 15),
+              SizedBox(width: 6),
+              Text('导出'),
+              SizedBox(width: 4),
+              PrismGlyph(AntGlyphs.chevronDown, size: 14),
+            ],
           ),
-          prism.IconButton(
-            tooltip: '清空日志',
-            onPressed: _clearing || _logs.isEmpty ? null : _clear,
-            icon: const PrismGlyph(AntGlyphs.delete, size: 17),
-          ),
-        ],
+        ),
+        popupBuilder: (_) => prism.PopupMenu(
+          items: [
+            prism.PopupMenuItem(
+              label: '导出日志 (.log)',
+              glyph: AntGlyphs.download,
+              onPressed: filtered.isEmpty
+                  ? null
+                  : () => _exportLogsToFile(filtered, asJson: false),
+            ),
+            prism.PopupMenuItem(
+              label: '导出日志 (.json)',
+              glyph: AntGlyphs.dataObject,
+              onPressed: filtered.isEmpty
+                  ? null
+                  : () => _exportLogsToFile(filtered, asJson: true),
+            ),
+            prism.PopupMenuItem(
+              label: '复制当前筛选日志',
+              glyph: AntGlyphs.copy,
+              onPressed: filtered.isEmpty ? null : () => _copyLogs(filtered),
+            ),
+          ],
+        ),
       ),
-      PrismPopupMenuButton<String>(
-        tooltip: '导出日志与更多操作',
-        icon: const PrismGlyph(AntGlyphs.download, size: 17),
-        onSelected: (action) {
-          switch (action) {
-            case 'export-log':
-              _exportLogsToFile(filtered, asJson: false);
-            case 'export-json':
-              _exportLogsToFile(filtered, asJson: true);
-            case 'copy':
-              _copyLogs(filtered);
-            case 'reset':
-              _resetFilters();
-          }
-        },
-        itemBuilder: (_) => [
-          PrismMenuItem(
-            value: 'export-log',
-            enabled: filtered.isNotEmpty,
-            child: const Text('导出日志 (.log)'),
-          ),
-          PrismMenuItem(
-            value: 'export-json',
-            enabled: filtered.isNotEmpty,
-            child: const Text('导出日志 (.json)'),
-          ),
-          PrismMenuItem(
-            value: 'copy',
-            enabled: filtered.isNotEmpty,
-            child: const Text('复制当前筛选日志'),
-          ),
-          const PrismMenuItem(value: 'reset', child: Text('重置全部筛选')),
-        ],
+      prism.OutlinedButton.icon(
+        onPressed: _clearing || _logs.isEmpty ? null : _clear,
+        icon: const PrismGlyph(AntGlyphs.delete, size: 15),
+        label: const Text('清空'),
       ),
     ];
 
@@ -917,6 +911,11 @@ class _LogsPageState extends State<LogsPage> {
                   onPressed: _resetFilters,
                   child: const Text('重置筛选'),
                 ),
+              prism.IconButton(
+                tooltip: '刷新日志',
+                onPressed: _loading ? null : _load,
+                icon: const PrismGlyph(AntGlyphs.refresh, size: 16),
+              ),
               PrismBadge(
                 label: '筛选到 ${filtered.length} 条',
                 tone: filtered.isEmpty ? PrismTone.neutral : PrismTone.primary,

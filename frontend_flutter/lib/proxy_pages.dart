@@ -3804,52 +3804,56 @@ socks5://user:password@proxy.example.com:1080''',
         ),
         child: Text(activeFilterCount > 0 ? '筛选 ($activeFilterCount)' : '筛选'),
       ),
-      PrismHoverMotion(
-        child: prism.FilledButton.icon(
-          onPressed: () => _edit(),
-          icon: const PrismGlyph(AntGlyphs.add, size: 15),
-          label: const Text('添加代理'),
+      prism.PopupAnchor(
+        targetBuilder: (open) => prism.FilledButton(
+          onPressed: _busy.isEmpty ? open : null,
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PrismGlyph(AntGlyphs.add, size: 15),
+              SizedBox(width: 6),
+              Text('添加代理'),
+              SizedBox(width: 4),
+              PrismGlyph(AntGlyphs.chevronDown, size: 14),
+            ],
+          ),
+        ),
+        popupBuilder: (_) => prism.PopupMenu(
+          items: [
+            prism.PopupMenuItem(
+              label: '手动添加代理',
+              glyph: AntGlyphs.add,
+              onPressed: _busy.isEmpty ? () => _edit() : null,
+            ),
+            prism.PopupMenuItem(
+              label: '导入订阅',
+              glyph: AntGlyphs.upload,
+              onPressed: _busy.isEmpty ? _importSubscription : null,
+            ),
+            prism.PopupMenuItem(
+              label: '导入代理',
+              glyph: AntGlyphs.link,
+              onPressed: _busy.isEmpty ? _importProxies : null,
+            ),
+          ],
         ),
       ),
-      prism.TonalButtonGroup(
-        size: prism.TonalButtonSize.section,
-        children: [
-          prism.IconButton(
-            tooltip: '导入订阅',
-            onPressed: _busy.isEmpty ? _importSubscription : null,
-            icon: const PrismGlyph(AntGlyphs.upload, size: 17),
-          ),
-          prism.IconButton(
-            tooltip: _busy == 'batch-speed' ? '测速中…' : '批量测速',
-            onPressed: _busy.isEmpty ? () => _testAll(visible) : null,
-            icon: _busy == 'batch-speed'
-                ? const SizedBox(
-                    width: 17,
-                    height: 17,
-                    child: PrismProgressIndicator(size: 17),
-                  )
-                : const PrismGlyph(AntGlyphs.speed, size: 17),
-          ),
-          prism.IconButton(
-            tooltip: _refreshing ? '刷新中…' : '刷新列表',
-            onPressed: _refreshing ? null : _refresh,
-            icon: _refreshing
-                ? const SizedBox(
-                    width: 17,
-                    height: 17,
-                    child: PrismProgressIndicator(size: 17),
-                  )
-                : const PrismGlyph(AntGlyphs.refresh, size: 17),
-          ),
-        ],
+      PrismTonalButton.icon(
+        onPressed: _busy.isEmpty ? () => _testAll(visible) : null,
+        icon: _busy == 'batch-speed'
+            ? const SizedBox(
+                width: 15,
+                height: 15,
+                child: PrismProgressIndicator(size: 15),
+              )
+            : const PrismGlyph(AntGlyphs.speed, size: 15),
+        child: Text(_busy == 'batch-speed' ? '测速中…' : '批量测速'),
       ),
       PrismPopupMenuButton<String>(
         tooltip: '更多操作',
         enabled: _busy.isEmpty,
         icon: const PrismGlyph(AntGlyphs.more, size: 17),
         itemBuilder: (_) => [
-          const PrismMenuItem(value: 'import-sub', child: Text('导入订阅')),
-          const PrismMenuItem(value: 'import-proxies', child: Text('导入代理')),
           const PrismMenuItem(value: 'check-ip', child: Text('检测 IP 健康')),
           const PrismMenuItem(value: 'warmup', child: Text('桥接预热全部')),
           PrismMenuItem(
@@ -3871,10 +3875,6 @@ socks5://user:password@proxy.example.com:1080''',
         ],
         onSelected: (action) {
           switch (action) {
-            case 'import-sub':
-              _importSubscription();
-            case 'import-proxies':
-              _importProxies();
             case 'check-ip':
               _checkAllIPHealth(visible);
             case 'warmup':
@@ -4319,10 +4319,6 @@ socks5://user:password@proxy.example.com:1080''',
                   enabled: isSelectable,
                 ),
                 PrismMenuItem(
-                  value: 'ip-health',
-                  child: Text(isDirect ? '检查直连出口 IP' : 'IP 健康'),
-                ),
-                PrismMenuItem(
                   value: 'delete',
                   child: const Text('删除'),
                   danger: true,
@@ -4334,8 +4330,6 @@ socks5://user:password@proxy.example.com:1080''',
                   _refreshSource(item);
                 } else if (action == 'ip-detail') {
                   _showIPHealthDetail(item);
-                } else if (action == 'ip-health') {
-                  _testIpHealth(item);
                 } else if (action == 'edit') {
                   _edit(item);
                 } else if (action == 'delete') {
@@ -4413,6 +4407,17 @@ socks5://user:password@proxy.example.com:1080''',
               PrismBadge(
                 label: '${visible.length} 个',
                 tone: visible.isEmpty ? PrismTone.neutral : PrismTone.primary,
+              ),
+              prism.IconButton(
+                tooltip: _refreshing ? '刷新中…' : '刷新列表',
+                onPressed: _refreshing ? null : _refresh,
+                icon: _refreshing
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: PrismProgressIndicator(size: 16),
+                      )
+                    : const PrismGlyph(AntGlyphs.refresh, size: 16),
               ),
             ],
             padding: const EdgeInsets.fromLTRB(16, 12, 14, 10),
@@ -6189,46 +6194,60 @@ class _ProxyAlignPageState extends State<ProxyAlignPage> {
                       },
                     ),
                   ),
-                  prism.TonalButtonGroup(
-                    size: prism.TonalButtonSize.section,
-                    children: [
-                      prism.IconButton(
-                        tooltip: '手动匹配',
-                        onPressed: source == null || _busy.isNotEmpty
-                            ? null
-                            : () => _openManualAlign(source),
-                        icon: const PrismGlyph(AntGlyphs.compare, size: 18),
-                      ),
-                      prism.IconButton(
-                        tooltip: '编辑当前订阅源设置',
-                        onPressed: source == null || _busy.isNotEmpty
-                            ? null
-                            : () => _editSourceSettings(source),
-                        icon: const PrismGlyph(AntGlyphs.settings, size: 18),
-                      ),
-                      prism.IconButton(
-                        tooltip: '刷新全部订阅源',
-                        onPressed: _busy.isNotEmpty || _sources.isEmpty
-                            ? null
-                            : _refreshAllSources,
-                        icon: _busy == 'all'
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: PrismProgressIndicator(size: 18),
-                              )
-                            : const PrismGlyph(AntGlyphs.sync, size: 18),
-                      ),
-                    ],
+                  PrismTonalButton.icon(
+                    onPressed: source == null || _busy.isNotEmpty
+                        ? null
+                        : () => _openManualAlign(source),
+                    icon: const PrismGlyph(AntGlyphs.compare, size: 15),
+                    child: const Text('手动匹配'),
                   ),
-                  PrismHoverMotion(
-                    enabled: source != null && _busy.isEmpty,
-                    child: prism.FilledButton.icon(
-                      onPressed: source == null || _busy.isNotEmpty
+                  PrismTonalButton.icon(
+                    onPressed: source == null || _busy.isNotEmpty
+                        ? null
+                        : () => _editSourceSettings(source),
+                    icon: const PrismGlyph(AntGlyphs.settings, size: 15),
+                    child: const Text('订阅设置'),
+                  ),
+                  prism.PopupAnchor(
+                    targetBuilder: (open) => prism.FilledButton(
+                      onPressed: _busy.isNotEmpty || _sources.isEmpty
                           ? null
-                          : () => _refreshSource(source),
-                      icon: const PrismGlyph(AntGlyphs.sync, size: 16),
-                      label: Text(_busy.isNotEmpty ? '处理中…' : '刷新订阅'),
+                          : open,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_busy.isNotEmpty)
+                            const SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: PrismProgressIndicator(size: 15),
+                            )
+                          else
+                            const PrismGlyph(AntGlyphs.sync, size: 15),
+                          const SizedBox(width: 6),
+                          Text(_busy.isNotEmpty ? '处理中…' : '刷新订阅'),
+                          const SizedBox(width: 4),
+                          const PrismGlyph(AntGlyphs.chevronDown, size: 14),
+                        ],
+                      ),
+                    ),
+                    popupBuilder: (_) => prism.PopupMenu(
+                      items: [
+                        prism.PopupMenuItem(
+                          label: '刷新当前订阅',
+                          glyph: AntGlyphs.sync,
+                          onPressed: source == null || _busy.isNotEmpty
+                              ? null
+                              : () => _refreshSource(source),
+                        ),
+                        prism.PopupMenuItem(
+                          label: '刷新全部订阅源',
+                          glyph: AntGlyphs.refresh,
+                          onPressed: _busy.isNotEmpty || _sources.isEmpty
+                              ? null
+                              : _refreshAllSources,
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -7435,11 +7454,6 @@ class _ProxyGroupsPageState extends State<ProxyGroupsPage> {
           label: const Text('新建分组'),
         ),
       ),
-      prism.IconButton(
-        tooltip: '刷新',
-        onPressed: _loading ? null : _refresh,
-        icon: const PrismGlyph(AntGlyphs.refresh, size: 17),
-      ),
     ];
 
     return PrismHoverCard(
@@ -7643,6 +7657,11 @@ class _ProxyGroupsPageState extends State<ProxyGroupsPage> {
                 tone: filteredGroups.isEmpty
                     ? PrismTone.neutral
                     : PrismTone.primary,
+              ),
+              prism.IconButton(
+                tooltip: '刷新分组列表',
+                onPressed: _loading ? null : _refresh,
+                icon: const PrismGlyph(AntGlyphs.refresh, size: 16),
               ),
             ],
             padding: const EdgeInsets.fromLTRB(16, 12, 14, 10),

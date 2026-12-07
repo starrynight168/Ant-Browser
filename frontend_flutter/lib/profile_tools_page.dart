@@ -594,6 +594,8 @@ class _BrowserProfileToolsPageState extends State<BrowserProfileToolsPage> {
 
     final colors = prism.Theme.of(context).colorScheme;
     final statusInfo = _runtimeStatusInfo(profile);
+    final profileName = '${profile['profileName'] ?? ''}'.trim();
+    final launchCode = '${profile['launchCode'] ?? ''}'.trim();
     final lastError = '${profile['lastError'] ?? ''}'.trim();
     final runtimeWarning = '${profile['runtimeWarning'] ?? ''}'.trim();
     final pid = (profile['pid'] as num?)?.toInt() ?? 0;
@@ -622,7 +624,7 @@ class _BrowserProfileToolsPageState extends State<BrowserProfileToolsPage> {
               Expanded(
                 child: PrismPageContextBar(
                   glyph: AntGlyphs.browser,
-                  title: (profile['profileName'] ?? '实例详情').toString(),
+                  title: profileName.isEmpty ? '实例详情' : profileName,
                   actions: [
                     PrismBadge(
                       label: statusInfo.label,
@@ -643,32 +645,44 @@ class _BrowserProfileToolsPageState extends State<BrowserProfileToolsPage> {
                             : '启动实例',
                       ),
                     ),
-                    prism.TonalButtonGroup(
-                      size: prism.TonalButtonSize.section,
-                      children: [
-                        prism.IconButton(
-                          tooltip: '编辑配置',
-                          onPressed: _busy.isEmpty
-                              ? () => widget.onEdit(widget.profileId)
-                              : null,
-                          icon: const PrismGlyph(AntGlyphs.edit, size: 18),
+                    prism.OutlinedButton.icon(
+                      onPressed: _busy.isEmpty
+                          ? () => widget.onEdit(widget.profileId)
+                          : null,
+                      icon: const PrismGlyph(AntGlyphs.edit, size: 15),
+                      label: const Text('编辑配置'),
+                    ),
+                    prism.PopupAnchor(
+                      targetBuilder: (open) => prism.OutlinedButton(
+                        onPressed: _busy.isEmpty ? open : null,
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('更多'),
+                            SizedBox(width: 4),
+                            PrismGlyph(AntGlyphs.chevronDown, size: 14),
+                          ],
                         ),
-                        prism.IconButton(
-                          tooltip: '打开数据目录',
-                          onPressed: _busy.isEmpty ? _openUserDataDir : null,
-                          icon: const PrismGlyph(AntGlyphs.folder, size: 18),
-                        ),
-                        prism.IconButton(
-                          tooltip: '重启实例',
-                          onPressed: _busy.isEmpty ? _restart : null,
-                          icon: const PrismGlyph(AntGlyphs.restart, size: 18),
-                        ),
-                        prism.IconButton(
-                          tooltip: '刷新状态',
-                          onPressed: _busy.isEmpty ? () => _reload() : null,
-                          icon: const PrismGlyph(AntGlyphs.refresh, size: 18),
-                        ),
-                      ],
+                      ),
+                      popupBuilder: (_) => prism.PopupMenu(
+                        items: [
+                          prism.PopupMenuItem(
+                            label: '重启实例',
+                            glyph: AntGlyphs.restart,
+                            onPressed: _busy.isEmpty ? _restart : null,
+                          ),
+                          prism.PopupMenuItem(
+                            label: '打开数据目录',
+                            glyph: AntGlyphs.folder,
+                            onPressed: _busy.isEmpty ? _openUserDataDir : null,
+                          ),
+                        ],
+                      ),
+                    ),
+                    prism.IconButton(
+                      tooltip: '刷新状态',
+                      onPressed: _busy.isEmpty ? () => _reload() : null,
+                      icon: const PrismGlyph(AntGlyphs.refresh, size: 17),
                     ),
                   ],
                 ),
@@ -818,7 +832,7 @@ class _BrowserProfileToolsPageState extends State<BrowserProfileToolsPage> {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        '启动码：${profile['launchCode'] ?? '未分配'}',
+                                        '启动码：${launchCode.isEmpty ? '未分配' : launchCode}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: prism.AppTextStyle.subheadline
@@ -826,27 +840,28 @@ class _BrowserProfileToolsPageState extends State<BrowserProfileToolsPage> {
                                       ),
                                     ),
                                     const SizedBox(width: 10),
-                                    prism.TonalButtonGroup(
-                                      size: prism.TonalButtonSize.section,
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 6,
                                       children: [
-                                        prism.IconButton(
-                                          tooltip: '复制启动码',
+                                        prism.OutlinedButton.icon(
                                           onPressed: () =>
                                               _copyLaunchCode(profile),
                                           icon: const PrismGlyph(
                                             AntGlyphs.copy,
-                                            size: 16,
+                                            size: 14,
                                           ),
+                                          label: const Text('复制'),
                                         ),
-                                        prism.IconButton(
-                                          tooltip: '重新生成启动码',
+                                        prism.OutlinedButton.icon(
                                           onPressed: _busy.isEmpty
                                               ? _regenerateLaunchCode
                                               : null,
                                           icon: const PrismGlyph(
                                             AntGlyphs.refresh,
-                                            size: 16,
+                                            size: 14,
                                           ),
+                                          label: const Text('重新生成'),
                                         ),
                                       ],
                                     ),
@@ -953,8 +968,11 @@ class _BrowserProfileToolsPageState extends State<BrowserProfileToolsPage> {
                                               ),
                                             ),
                                             title: Text(
-                                              (tab['title'] ?? '新标签页')
-                                                  .toString(),
+                                              '${tab['title'] ?? ''}'
+                                                      .trim()
+                                                      .isEmpty
+                                                  ? '新标签页'
+                                                  : '${tab['title']}'.trim(),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: prism
@@ -1086,8 +1104,12 @@ class _BrowserProfileToolsPageState extends State<BrowserProfileToolsPage> {
                                                   ),
                                                 ),
                                                 title: Text(
-                                                  (snapshot['name'] ?? '未命名快照')
-                                                      .toString(),
+                                                  '${snapshot['name'] ?? ''}'
+                                                          .trim()
+                                                          .isEmpty
+                                                      ? '未命名快照'
+                                                      : '${snapshot['name']}'
+                                                            .trim(),
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,

@@ -268,6 +268,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
         ? Map<String, dynamic>.from(item['action'] as Map)
         : null;
     final source = _sourceLabel(item['source']);
+    final rawTitle = '${item['title'] ?? ''}'.trim();
+    final titleText = rawTitle.isEmpty ? '通知' : rawTitle;
+    final timeText = '${item['time'] ?? ''}'.trim();
+    final metaText = timeText.isEmpty ? source : '$source · $timeText';
     final message = '${item['message'] ?? ''}'.trim();
     final firstLine = message.split('\n').first.trim();
     final hasDetails = message.length > 180 || firstLine != message;
@@ -312,7 +316,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                           ],
                           Expanded(
                             child: Text(
-                              '${item['title'] ?? '通知'}',
+                              titleText,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: prism.AppTextStyle.subheadline.of(
@@ -325,7 +329,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        '$source · ${item['time'] ?? ''}',
+                        metaText,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: prism.AppTextStyle.caption1

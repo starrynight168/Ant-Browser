@@ -2195,50 +2195,67 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
       ),
     );
     final actionWidgets = <Widget>[
-      prism.TonalButtonGroup(
-        size: prism.TonalButtonSize.section,
-        children: [
-          prism.IconButton(
-            tooltip: '历史记录',
-            onPressed: _showHistory,
-            icon: const PrismGlyph(AntGlyphs.history, size: 17),
-          ),
-          prism.IconButton(
-            tooltip: '刷新',
-            onPressed: _loading ? null : _refresh,
-            icon: const PrismGlyph(AntGlyphs.refresh, size: 17),
-          ),
-        ],
-      ),
-      PrismTonalButton.icon(
-        onPressed: _busy.isEmpty ? _openDownloadDirectoryInstallModal : null,
-        icon: const PrismGlyph(AntGlyphs.folderSpecial, size: 15),
-        child: const Text('下载目录'),
-      ),
-      PrismHoverMotion(
-        enabled: _busy.isEmpty,
-        child: prism.FilledButton.icon(
+      if (storeExpanded)
+        prism.OutlinedButton.icon(
           onPressed: _busy.isEmpty
-              ? () => setState(() => _storePanelExpanded = !storeExpanded)
+              ? () => setState(() => _storePanelExpanded = false)
               : null,
-          icon: PrismGlyph(
-            storeExpanded ? AntGlyphs.chevronUp : AntGlyphs.download,
-            size: 15,
-          ),
-          label: Text(storeExpanded ? '收起商店' : '商店安装'),
+          icon: const PrismGlyph(AntGlyphs.chevronUp, size: 15),
+          label: const Text('收起商店'),
         ),
-      ),
-      PrismPopupMenuButton<String>(
-        tooltip: '导入插件',
-        enabled: _busy.isEmpty,
-        icon: const PrismGlyph(AntGlyphs.add, size: 18),
-        onSelected: _handleImportMenuSelection,
-        itemBuilder: (_) => const [
-          PrismMenuItem(value: 'file', child: Text('从本地插件包导入')),
-          PrismMenuItem(value: 'directory', child: Text('从本地文件夹导入')),
-          PrismMenuItem(value: 'manual', child: Text('手动下载与导入')),
-          PrismMenuItem(value: 'download-dir', child: Text('下载目录安装')),
-        ],
+      prism.PopupAnchor(
+        targetBuilder: (open) => prism.FilledButton(
+          onPressed: _busy.isEmpty ? open : null,
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PrismGlyph(AntGlyphs.add, size: 15),
+              SizedBox(width: 6),
+              Text('添加插件'),
+              SizedBox(width: 4),
+              PrismGlyph(AntGlyphs.chevronDown, size: 14),
+            ],
+          ),
+        ),
+        popupBuilder: (_) => prism.PopupMenu(
+          items: [
+            prism.PopupMenuItem(
+              label: '从 Chrome 商店安装',
+              glyph: AntGlyphs.download,
+              onPressed: _busy.isEmpty
+                  ? () => setState(() => _storePanelExpanded = true)
+                  : null,
+            ),
+            prism.PopupMenuItem(
+              label: '从本地插件包导入',
+              glyph: AntGlyphs.archive,
+              onPressed: _busy.isEmpty
+                  ? () => _handleImportMenuSelection('file')
+                  : null,
+            ),
+            prism.PopupMenuItem(
+              label: '从本地文件夹导入',
+              glyph: AntGlyphs.folder,
+              onPressed: _busy.isEmpty
+                  ? () => _handleImportMenuSelection('directory')
+                  : null,
+            ),
+            prism.PopupMenuItem(
+              label: '下载目录安装',
+              glyph: AntGlyphs.folderSpecial,
+              onPressed: _busy.isEmpty
+                  ? () => _handleImportMenuSelection('download-dir')
+                  : null,
+            ),
+            prism.PopupMenuItem(
+              label: '手动下载与导入',
+              glyph: AntGlyphs.openInNew,
+              onPressed: _busy.isEmpty
+                  ? () => _handleImportMenuSelection('manual')
+                  : null,
+            ),
+          ],
+        ),
       ),
     ];
 
@@ -2342,11 +2359,21 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                   },
                   child: const Text('重置筛选'),
                 ),
+              prism.TextButton.icon(
+                onPressed: _showHistory,
+                icon: const PrismGlyph(AntGlyphs.history, size: 14),
+                label: const Text('操作历史'),
+              ),
               PrismBadge(
                 label: '${filteredItems.length} 个',
                 tone: filteredItems.isEmpty
                     ? PrismTone.neutral
                     : PrismTone.primary,
+              ),
+              prism.IconButton(
+                tooltip: '刷新插件列表',
+                onPressed: _loading ? null : _refresh,
+                icon: const PrismGlyph(AntGlyphs.refresh, size: 16),
               ),
             ],
             padding: const EdgeInsets.fromLTRB(16, 12, 14, 10),
@@ -2555,7 +2582,9 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          (item['name'] ?? id).toString(),
+                          '${item['name'] ?? ''}'.trim().isEmpty
+                              ? id
+                              : '${item['name']}'.trim(),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: prism.AppTextStyle.subheadline.of(
@@ -2581,7 +2610,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                       children: [
                         Expanded(
                           child: Text(
-                            'v${item['version'] ?? '-'}',
+                            'v${'${item['version'] ?? ''}'.trim().isEmpty ? '-' : '${item['version']}'.trim()}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: prism.AppTextStyle.caption1

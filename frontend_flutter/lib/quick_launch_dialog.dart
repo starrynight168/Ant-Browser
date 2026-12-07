@@ -77,7 +77,10 @@ class _QuickLaunchDialogState extends State<QuickLaunchDialog> {
         _groupNames = {
           for (final row in (groups as List? ?? []).whereType<Map>())
             if ('${row['groupId'] ?? ''}'.trim().isNotEmpty)
-              '${row['groupId']}'.trim(): '${row['groupName'] ?? '分组'}'.trim(),
+              '${row['groupId']}'.trim(): () {
+                final gName = '${row['groupName'] ?? ''}'.trim();
+                return gName.isEmpty ? '分组' : gName;
+              }(),
         };
         _loading = false;
         _loadError = '';
@@ -540,7 +543,11 @@ class _QuickLaunchDialogState extends State<QuickLaunchDialog> {
                           children: [
                             Flexible(
                               child: Text(
-                                '${profile['profileName'] ?? ''}',
+                                () {
+                                  final name = '${profile['profileName'] ?? ''}'
+                                      .trim();
+                                  return name.isEmpty ? '未命名实例' : name;
+                                }(),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: prism.AppTextStyle.subheadline.of(

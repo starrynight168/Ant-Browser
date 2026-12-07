@@ -2047,37 +2047,26 @@ class _AutomationPageState extends State<AutomationPage> {
               const SizedBox(width: 8),
               PrismPopupMenuButton<String>(
                 onSelected: (action) {
-                  if (action == 'open') {
-                    widget.onOpen(id);
-                  } else if (action == 'run') {
-                    _openRunModal(script);
-                  } else if (action.startsWith('export-')) {
+                  if (action.startsWith('export-')) {
                     _exportScript(id, action.substring('export-'.length));
                   } else if (action == 'delete') {
                     _deleteScript(id, name);
                   }
                 },
-                itemBuilder: (_) => [
-                  const PrismMenuItem(value: 'open', child: Text('编辑')),
-                  if (!isLaunchApi)
-                    PrismMenuItem(
-                      value: 'run',
-                      enabled: !isDisabled,
-                      child: const Text('运行脚本'),
-                    ),
-                  const PrismMenuItem(
+                itemBuilder: (_) => const [
+                  PrismMenuItem(
                     value: 'export-json',
                     child: Text('导出 JSON 模板'),
                   ),
-                  const PrismMenuItem(
+                  PrismMenuItem(
                     value: 'export-directory',
                     child: Text('导出目录'),
                   ),
-                  const PrismMenuItem(
+                  PrismMenuItem(
                     value: 'export-zip',
                     child: Text('导出 ZIP'),
                   ),
-                  const PrismMenuItem(
+                  PrismMenuItem(
                     value: 'delete',
                     danger: true,
                     child: Text('删除'),
@@ -2225,32 +2214,59 @@ class _AutomationPageState extends State<AutomationPage> {
           icon: const PrismGlyph(AntGlyphs.download, size: 15),
           child: Text('导出 (${_selectedScriptIds.length})'),
         ),
-      PrismHoverMotion(
-        enabled: _busy.isEmpty,
-        child: prism.FilledButton.icon(
-          onPressed: _busy.isEmpty ? widget.onCreate : null,
-          icon: const PrismGlyph(AntGlyphs.add, size: 15),
-          label: const Text('新建脚本'),
+      prism.PopupAnchor(
+        targetBuilder: (open) => prism.FilledButton(
+          onPressed: _busy.isEmpty ? open : null,
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PrismGlyph(AntGlyphs.add, size: 15),
+              SizedBox(width: 6),
+              Text('添加脚本'),
+              SizedBox(width: 4),
+              PrismGlyph(AntGlyphs.chevronDown, size: 14),
+            ],
+          ),
         ),
-      ),
-      PrismPopupMenuButton<String>(
-        tooltip: '导入脚本',
-        enabled: _busy.isEmpty,
-        icon: const PrismGlyph(AntGlyphs.upload, size: 17),
-        onSelected: _import,
-        itemBuilder: (_) => const [
-          PrismMenuItem(value: 'file', child: Text('从文件导入')),
-          PrismMenuItem(value: 'directory', child: Text('从文件夹导入')),
-          PrismMenuItem(value: 'library', child: Text('导入内置脚本库')),
-          PrismMenuItem(value: 'remote', child: Text('从网址导入')),
-          PrismMenuItem(value: 'git', child: Text('从 Git 仓库导入')),
-          PrismMenuItem(value: 'text', child: Text('粘贴文本导入')),
-        ],
-      ),
-      prism.IconButton(
-        tooltip: '刷新',
-        onPressed: _refresh,
-        icon: const PrismGlyph(AntGlyphs.refresh, size: 17),
+        popupBuilder: (_) => prism.PopupMenu(
+          items: [
+            prism.PopupMenuItem(
+              label: '新建脚本',
+              glyph: AntGlyphs.add,
+              onPressed: _busy.isEmpty ? widget.onCreate : null,
+            ),
+            prism.PopupMenuItem(
+              label: '从文件导入',
+              glyph: AntGlyphs.docs,
+              onPressed: _busy.isEmpty ? () => _import('file') : null,
+            ),
+            prism.PopupMenuItem(
+              label: '从文件夹导入',
+              glyph: AntGlyphs.folder,
+              onPressed: _busy.isEmpty ? () => _import('directory') : null,
+            ),
+            prism.PopupMenuItem(
+              label: '导入内置脚本库',
+              glyph: AntGlyphs.download,
+              onPressed: _busy.isEmpty ? () => _import('library') : null,
+            ),
+            prism.PopupMenuItem(
+              label: '从网址导入',
+              glyph: AntGlyphs.link,
+              onPressed: _busy.isEmpty ? () => _import('remote') : null,
+            ),
+            prism.PopupMenuItem(
+              label: '从 Git 仓库导入',
+              glyph: AntGlyphs.code,
+              onPressed: _busy.isEmpty ? () => _import('git') : null,
+            ),
+            prism.PopupMenuItem(
+              label: '粘贴文本导入',
+              glyph: AntGlyphs.paste,
+              onPressed: _busy.isEmpty ? () => _import('text') : null,
+            ),
+          ],
+        ),
       ),
     ];
 
@@ -2344,6 +2360,11 @@ class _AutomationPageState extends State<AutomationPage> {
                 tone: filteredScripts.isEmpty
                     ? PrismTone.neutral
                     : PrismTone.primary,
+              ),
+              prism.IconButton(
+                tooltip: '刷新脚本列表',
+                onPressed: _refresh,
+                icon: const PrismGlyph(AntGlyphs.refresh, size: 16),
               ),
             ],
             padding: const EdgeInsets.fromLTRB(16, 12, 14, 10),

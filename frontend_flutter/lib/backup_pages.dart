@@ -920,7 +920,8 @@ class _BackupPageState extends State<BackupPage>
     if (!mounted) return;
 
     var enabled = schedule['enabled'] == true;
-    var dailyTime = (schedule['dailyTime'] ?? '03:00').toString();
+    final rawDailyTime = (schedule['dailyTime'] ?? '').toString().trim();
+    var dailyTime = rawDailyTime.isEmpty ? '03:00' : rawDailyTime;
     var saving = false;
     final timeController = TextEditingController(text: dailyTime);
     var timeError = '';
@@ -2359,8 +2360,10 @@ class _BackupPageState extends State<BackupPage>
       }
     }
     final scheduledEnabled = _scheduleSettings['enabled'] == true;
-    final scheduledTime = (_scheduleSettings['dailyTime'] ?? '03:00')
-        .toString();
+    final rawScheduledTime = (_scheduleSettings['dailyTime'] ?? '')
+        .toString()
+        .trim();
+    final scheduledTime = rawScheduledTime.isEmpty ? '03:00' : rawScheduledTime;
     final scheduledStatus = (_scheduleSettings['status'] ?? 'never').toString();
     final (scheduledStatusLabel, _) = _scheduleStatusInfo(scheduledStatus);
 
@@ -2468,30 +2471,39 @@ class _BackupPageState extends State<BackupPage>
     );
 
     final actionWidgets = <Widget>[
-      prism.TonalButtonGroup(
-        size: prism.TonalButtonSize.section,
-        children: [
-          prism.IconButton(
-            tooltip: 'OpenList 配置',
-            onPressed: widget.onOpenOpenList,
-            icon: const PrismGlyph(AntGlyphs.cloud, size: 17),
+      prism.PopupAnchor(
+        targetBuilder: (open) => PrismTonalButton(
+          onPressed: open,
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PrismGlyph(AntGlyphs.tune, size: 15),
+              SizedBox(width: 6),
+              Text('存储与定时'),
+              SizedBox(width: 4),
+              PrismGlyph(AntGlyphs.chevronDown, size: 14),
+            ],
           ),
-          prism.IconButton(
-            tooltip: 'S3 配置',
-            onPressed: widget.onOpenS3,
-            icon: const PrismGlyph(AntGlyphs.cloudUpload, size: 17),
-          ),
-          prism.IconButton(
-            tooltip: '定时备份',
-            onPressed: _openScheduledBackupModal,
-            icon: const PrismGlyph(AntGlyphs.schedule, size: 17),
-          ),
-          prism.IconButton(
-            tooltip: '刷新',
-            onPressed: _loading ? null : _load,
-            icon: const PrismGlyph(AntGlyphs.refresh, size: 17),
-          ),
-        ],
+        ),
+        popupBuilder: (_) => prism.PopupMenu(
+          items: [
+            prism.PopupMenuItem(
+              label: 'OpenList 配置',
+              glyph: AntGlyphs.cloud,
+              onPressed: widget.onOpenOpenList,
+            ),
+            prism.PopupMenuItem(
+              label: 'S3 存储配置',
+              glyph: AntGlyphs.cloudUpload,
+              onPressed: widget.onOpenS3,
+            ),
+            prism.PopupMenuItem(
+              label: '定时备份设置',
+              glyph: AntGlyphs.schedule,
+              onPressed: _openScheduledBackupModal,
+            ),
+          ],
+        ),
       ),
       prism.OutlinedButton.icon(
         onPressed: _busy.isEmpty ? _importBackup : null,
@@ -2499,7 +2511,7 @@ class _BackupPageState extends State<BackupPage>
         label: const Text('导入备份'),
       ),
       PrismHoverMotion(
-        enabled: _busy.isEmpty,
+        enabled: _busy.isEmpty && _backupOperationId == null,
         child: prism.FilledButton.icon(
           onPressed: _busy.isEmpty && _backupOperationId == null ? _createBackup : null,
           icon: const PrismGlyph(AntGlyphs.archive, size: 15),
@@ -2569,6 +2581,11 @@ class _BackupPageState extends State<BackupPage>
           prism.InfoHeader(
             info: const prism.Info(label: '备份历史', glyph: AntGlyphs.history),
             actions: [
+              prism.IconButton(
+                tooltip: '刷新备份列表',
+                onPressed: _loading ? null : _load,
+                icon: const PrismGlyph(AntGlyphs.refresh, size: 16),
+              ),
               PrismBadge(
                 label: '$currentCount 个',
                 tone: currentCount == 0 ? PrismTone.neutral : PrismTone.primary,
@@ -3256,7 +3273,8 @@ class _S3ConfigPageState extends State<S3ConfigPage>
       );
       if (!mounted) return;
       _endpoint.text = (value['endpoint'] ?? '').toString();
-      _region.text = (value['region'] ?? 'us-east-1').toString();
+      final rawRegion = (value['region'] ?? '').toString().trim();
+      _region.text = rawRegion.isEmpty ? 'us-east-1' : rawRegion;
       _bucket.text = (value['bucket'] ?? '').toString();
       _prefix.text = (value['prefix'] ?? '').toString();
       _pathStyle = value['forcePathStyle'] == true;

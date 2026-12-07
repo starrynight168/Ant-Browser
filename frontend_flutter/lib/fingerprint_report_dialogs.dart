@@ -357,7 +357,12 @@ Future<void> showFingerprintReport({
                   separatorBuilder: (_, __) => const prism.Divider(height: 1),
                   itemBuilder: (context, index) {
                     final row = rows[index];
-                    final status = (row['status'] ?? '').toString();
+                    final status = (row['status'] ?? '').toString().trim();
+                    final label = (row['label'] ?? '').toString().trim();
+                    final configured = (row['configured'] ?? '')
+                        .toString()
+                        .trim();
+                    final actual = (row['actual'] ?? '').toString().trim();
                     final tone = row['tone'] is PrismTone
                         ? row['tone'] as PrismTone
                         : status == 'match' || status == 'ok'
@@ -368,12 +373,12 @@ Future<void> showFingerprintReport({
                     return PrismListTile(
                       dense: true,
                       title: Text(
-                        (row['label'] ?? '').toString(),
+                        label.isEmpty ? '未命名项' : label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       subtitle: Text(
-                        '期望：${row['configured'] ?? '—'}  →  实测：${row['actual'] ?? '—'}',
+                        '期望：${configured.isEmpty ? '—' : configured}  →  实测：${actual.isEmpty ? '—' : actual}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
