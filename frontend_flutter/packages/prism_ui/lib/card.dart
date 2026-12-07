@@ -114,6 +114,7 @@ class Card extends StatelessWidget {
     this.padding,
     this.enterAnimated = false,
     this.shape,
+    this.backgroundColor,
     this.isError = false,
     this.enterActionsOnRight = false,
     this.statesController,
@@ -136,6 +137,7 @@ class Card extends StatelessWidget {
   final EdgeInsets? padding;
   final double? radius;
   final OutlinedBorder? shape;
+  final Color? backgroundColor;
   final WidgetStatesController? statesController;
 
   static const _minimumSize = Size(64, 40);
@@ -200,11 +202,13 @@ class Card extends StatelessWidget {
     final level = context.raisedSurfaceLevel;
     final content = _contentColorsOf(colorScheme);
     final card = PressSurface(
-      fill: switch ((isError, _filled)) {
-        (true, _) => colorScheme.errorContainer,
-        (_, true) => colorScheme.primary,
-        _ => level.colorOf(colorScheme),
-      },
+      fill:
+          backgroundColor ??
+          switch ((isError, _filled)) {
+            (true, _) => colorScheme.errorContainer,
+            (_, true) => colorScheme.primary,
+            _ => level.colorOf(colorScheme),
+          },
       shape: shape ?? AppShape.all(radius ?? AppCorner.md),
       inkColor: _filled ? content.text : null,
       ringColor: isError ? colorScheme.error : null,

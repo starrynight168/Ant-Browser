@@ -246,8 +246,8 @@ mixin _BackupProfileImportFlow<T extends StatefulWidget> on State<T> {
 
                         return PrismHoverGlow(
                           radius: prism.AppCorner.lg,
+                          color: colors.surfaceContainerLow,
                           child: prism.Surface(
-                            color: colors.surfaceContainerLow,
                             shape: prism.AppShape.lg,
                             child: Padding(
                               padding: const EdgeInsets.all(14),
@@ -2103,8 +2103,8 @@ class _BackupPageState extends State<BackupPage>
 
     return PrismHoverGlow(
       radius: prism.AppCorner.lg,
+      color: colors.surfaceContainerLow,
       child: prism.Surface(
-        color: colors.surfaceContainerLow,
         shape: prism.AppShape.lg,
         child: Padding(
           padding: const EdgeInsets.all(16),

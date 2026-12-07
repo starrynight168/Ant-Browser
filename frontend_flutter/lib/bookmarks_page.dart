@@ -220,8 +220,8 @@ class _BookmarksPageState extends State<BookmarksPage> {
       padding: margin,
       child: PrismHoverGlow(
         radius: prism.AppCorner.lg,
+        color: colors.surfaceContainerLow,
         child: prism.Surface(
-          color: colors.surfaceContainerLow,
           shape: prism.AppShape.lg,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),

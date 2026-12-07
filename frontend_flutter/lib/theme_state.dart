@@ -126,6 +126,16 @@ class PrismMotionSpec {
 
   static PrismMotionSpec get current => of(appMotionIntensity.value);
 
+  Curve get settleSpringCurve => _withoutOvershoot(springCurve);
+  Curve get settleLiftCurve => _withoutOvershoot(liftCurve);
+
+  static Curve _withoutOvershoot(Curve curve) {
+    if (curve is Cubic && curve.b > 1.0) {
+      return Cubic(curve.a, 1.0, curve.c, curve.d);
+    }
+    return curve;
+  }
+
   static double _lerp(double a, double b, double t) => a + (b - a) * t;
   static int _lerpInt(int a, int b, double t) => (a + (b - a) * t).round();
 

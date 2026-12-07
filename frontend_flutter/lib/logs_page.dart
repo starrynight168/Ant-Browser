@@ -830,8 +830,8 @@ class _LogsPageState extends State<LogsPage> {
         : <String, dynamic>{};
     return PrismHoverGlow(
       radius: prism.AppCorner.lg,
+      color: colors.surfaceContainerLow,
       child: prism.Surface(
-        color: colors.surfaceContainerLow,
         shape: prism.AppShape.lg,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

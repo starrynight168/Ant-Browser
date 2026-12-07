@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/widgets.dart';
 
 class _ChildEntry {
@@ -226,12 +227,52 @@ class _PageTransitionSwitcherState extends State<PageTransitionSwitcher>
 
   @override
   Widget build(BuildContext context) {
-    return widget.layoutBuilder(
-      _activeEntries
-          .map<Widget>((_ChildEntry entry) => entry.transition)
-          .toList(),
+    final entries = _activeEntries.map((entry) => entry.transition).toList();
+    if (widget.layoutBuilder != PageTransitionSwitcher.defaultLayoutBuilder) {
+      return widget.layoutBuilder(entries);
+    }
+    return buildTransitionStack(
+      entries: entries,
+      current: _currentEntry?.transition,
     );
   }
+}
+
+/// Lets the current child set the size while the old children finish painting.
+Widget buildTransitionStack({
+  required List<Widget> entries,
+  required Widget? current,
+  AlignmentGeometry alignment = Alignment.topLeft,
+}) {
+  final sizingChild = current ?? entries.lastOrNull;
+  return LayoutBuilder(
+    builder: (context, constraints) => Stack(
+      alignment: alignment,
+      clipBehavior: Clip.none,
+      children: entries.map((entry) {
+        final inset = identical(entry, sizingChild) ? null : 0.0;
+        return Positioned(
+          key: entry.key,
+          left: inset,
+          top: inset,
+          right: inset,
+          bottom: inset,
+          child: IgnorePointer(
+            ignoring: !identical(entry, current),
+            child: OverflowBox(
+              alignment: alignment,
+              fit: OverflowBoxFit.deferToChild,
+              minWidth: 0,
+              minHeight: 0,
+              maxWidth: constraints.maxWidth,
+              maxHeight: constraints.maxHeight,
+              child: entry,
+            ),
+          ),
+        );
+      }).toList(),
+    ),
+  );
 }
 
 class FadeThroughTransition extends StatelessWidget {

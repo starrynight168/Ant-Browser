@@ -942,8 +942,8 @@ class _BrowserProfileToolsPageState extends State<BrowserProfileToolsPage> {
                                   padding: const EdgeInsets.only(bottom: 14),
                                   child: PrismHoverGlow(
                                     radius: prism.AppCorner.lg,
+                                    color: colors.surfaceContainerLow,
                                     child: prism.Surface(
-                                      color: colors.surfaceContainerLow,
                                       shape: prism.AppShape.lg,
                                       child: Builder(
                                         builder: (context) {
@@ -1084,8 +1084,8 @@ class _BrowserProfileToolsPageState extends State<BrowserProfileToolsPage> {
                                               );
                                           return PrismHoverGlow(
                                             radius: prism.AppCorner.lg,
+                                            color: colors.surfaceContainerLow,
                                             child: prism.Surface(
-                                              color: colors.surfaceContainerLow,
                                               shape: prism.AppShape.lg,
                                               child: PrismListTile(
                                                 leading: prism.Surface(

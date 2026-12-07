@@ -238,13 +238,7 @@ class PrismPageHeader extends StatelessWidget {
               builder: (context, child) => AnimatedSwitcher(
                 duration: PrismMotionSpec.current.barDuration,
                 transitionBuilder: PrismBarTransition.switcherBuilder,
-                layoutBuilder: (currentChild, previousChildren) => Stack(
-                  alignment: Alignment.centerLeft,
-                  children: [
-                    ...previousChildren,
-                    if (currentChild != null) currentChild,
-                  ],
-                ),
+                layoutBuilder: PrismBarTransition.layoutBuilder,
                 child: child!,
               ),
               child: Align(
@@ -381,6 +375,24 @@ class PrismStaggerIn extends StatefulWidget {
   State<PrismStaggerIn> createState() => _PrismStaggerInState();
 }
 
+Offset _settleTranslation(BuildContext context, Offset offset) {
+  final strength = ((appMotionIntensity.value - kDefaultMotionIntensity) /
+          (kMaxMotionIntensity - kDefaultMotionIntensity))
+      .clamp(0.0, 1.0);
+  if (strength == 0.0) return offset;
+  final pixelRatio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
+  final physicalDistance = offset.distance * pixelRatio / strength;
+  const settleStart = 2.0;
+  const settleEnd = 0.75;
+  if (physicalDistance >= settleStart) return offset;
+  if (physicalDistance <= settleEnd) return Offset.zero;
+  const span = settleStart - settleEnd;
+  final t = (physicalDistance - settleEnd) / span;
+  // Match the original velocity at entry and reach zero velocity at rest.
+  final remaining = t * t * (settleStart * (3.0 - 2.0 * t) - span * (1.0 - t));
+  return offset * (remaining / physicalDistance);
+}
+
 class _PrismStaggerInState extends State<PrismStaggerIn>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
@@ -432,7 +444,7 @@ class _PrismStaggerInState extends State<PrismStaggerIn>
           );
         }
         final v = _controller.value.clamp(0.0, 1.0);
-        final lift = v >= 1.0 ? 1.0 : spec.liftCurve.transform(v);
+        final lift = v >= 1.0 ? 1.0 : spec.settleLiftCurve.transform(v);
         final opacity = v >= 1.0
             ? 1.0
             : Curves.easeOut.transform((v / 0.62).clamp(0.0, 1.0));
@@ -440,14 +452,17 @@ class _PrismStaggerInState extends State<PrismStaggerIn>
         final dy = v >= 1.0 ? 0.0 : (1 - lift) * spec.staggerOffsetY;
         return Opacity(
           opacity: opacity,
-          child: Transform.translate(offset: Offset(dx, dy), child: child),
+          child: Transform.translate(
+            offset: _settleTranslation(context, Offset(dx, dy)),
+            child: child,
+          ),
         );
       },
     );
   }
 }
 
-/// 悬停高光：统一提供静止细边框；开启 [enabled] 与 [lift] 时叠加悬停高光、抬升与弹簧微缩放。
+/// 悬停高光：内容仅平移，背景和边框单独缩放、倾斜。
 class PrismHoverGlow extends StatefulWidget {
   const PrismHoverGlow({
     super.key,
@@ -455,12 +470,20 @@ class PrismHoverGlow extends StatefulWidget {
     this.radius = 18,
     this.enabled = true,
     this.lift = true,
+    this.color,
+    this.shape,
+    this.hoverScale = 1.0,
+    this.pressScale = 1.0,
   });
 
   final Widget child;
   final double radius;
   final bool enabled;
   final bool lift;
+  final Color? color;
+  final OutlinedBorder? shape;
+  final double hoverScale;
+  final double pressScale;
 
   @override
   State<PrismHoverGlow> createState() => _PrismHoverGlowState();
@@ -468,10 +491,12 @@ class PrismHoverGlow extends StatefulWidget {
 
 class _PrismHoverGlowState extends State<PrismHoverGlow> {
   bool _hover = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
     final dark = scheme.brightness == Brightness.dark;
     final restingBorderColor = scheme.outlineVariant.withValues(
       alpha: dark ? 0.30 : 0.45,
@@ -483,17 +508,22 @@ class _PrismHoverGlowState extends State<PrismHoverGlow> {
       blurRadius: 10,
       offset: const Offset(0, 2),
     );
-    final cardShape = RoundedSuperellipseBorder(
-      borderRadius: prism.AppRadius.all(widget.radius),
-    );
+    final cardShape =
+        widget.shape ??
+        RoundedSuperellipseBorder(
+          borderRadius: prism.AppRadius.all(widget.radius),
+        );
     if (!widget.enabled) {
       return DecoratedBox(
-        decoration: ShapeDecoration(shape: cardShape, shadows: [restingShadow]),
+        decoration: ShapeDecoration(
+          color: widget.color,
+          shape: cardShape,
+          shadows: [restingShadow],
+        ),
         child: DecoratedBox(
           position: DecorationPosition.foreground,
           decoration: ShapeDecoration(
-            shape: RoundedSuperellipseBorder(
-              borderRadius: prism.AppRadius.all(widget.radius),
+            shape: cardShape.copyWith(
               side: BorderSide(color: restingBorderColor, width: 1.0),
             ),
           ),
@@ -508,11 +538,15 @@ class _PrismHoverGlowState extends State<PrismHoverGlow> {
         final spec = PrismMotionSpec.current;
         final activeHover = spec.enabled && _hover;
         final activeLift = widget.lift && activeHover;
+        final hoverScaleDelta =
+            spec.hoverScaleDelta +
+            (widget.hoverScale - 1.0) * spec.hoverScaleFactor;
         // 保持子树结构恒定，避免开关动效瞬间卸载重建子组件导致拖动中断。
         final decorated = AnimatedContainer(
           duration: spec.enabled ? spec.hoverDuration : Duration.zero,
           curve: spec.enabled ? spec.smoothCurve : Curves.linear,
           decoration: ShapeDecoration(
+            color: widget.color,
             shape: cardShape,
             shadows: [
               BoxShadow(
@@ -531,8 +565,7 @@ class _PrismHoverGlowState extends State<PrismHoverGlow> {
             ],
           ),
           foregroundDecoration: ShapeDecoration(
-            shape: RoundedSuperellipseBorder(
-              borderRadius: prism.AppRadius.all(widget.radius),
+            shape: cardShape.copyWith(
               side: BorderSide(
                 color: activeHover
                     ? scheme.primary.withValues(alpha: spec.hoverRimAlpha)
@@ -541,26 +574,77 @@ class _PrismHoverGlowState extends State<PrismHoverGlow> {
               ),
             ),
           ),
-          child: child,
         );
         return MouseRegion(
           onEnter: (_) => setState(() => _hover = true),
-          onExit: (_) => setState(() => _hover = false),
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0.0, end: activeLift ? 1.0 : 0.0),
-            duration: spec.enabled ? spec.hoverDuration : Duration.zero,
-            curve: spec.enabled ? spec.springCurve : Curves.linear,
-            builder: (context, t, inner) => Transform.translate(
-              offset: Offset(0, -spec.hoverLiftY.roundToDouble() * t),
-              child: inner,
+          onExit: (_) => setState(() {
+            _hover = false;
+            _pressed = false;
+          }),
+          child: Listener(
+            onPointerDown: widget.pressScale == 1.0
+                ? null
+                : (_) => setState(() => _pressed = true),
+            onPointerUp: (_) {
+              if (_pressed) setState(() => _pressed = false);
+            },
+            onPointerCancel: (_) {
+              if (_pressed) setState(() => _pressed = false);
+            },
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.0, end: activeLift ? 1.0 : 0.0),
+              duration: spec.enabled ? spec.hoverDuration : Duration.zero,
+              curve: spec.settleSpringCurve,
+              builder: (context, t, inner) {
+                final lift =
+                    (spec.hoverLiftY * pixelRatio).round() / pixelRatio;
+                return Transform.translate(
+                  offset: Offset(0, -lift * t),
+                  child: Stack(
+                    fit: StackFit.passthrough,
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: Transform.rotate(
+                            angle: spec.hoverTilt * t,
+                            child: Transform.scale(
+                              scale: 1.0 + hoverScaleDelta * t,
+                              child: AnimatedScale(
+                                scale: spec.enabled && _pressed
+                                    ? 1.0 -
+                                          (1.0 - widget.pressScale) *
+                                              spec.pressScaleFactor
+                                    : 1.0,
+                                duration: !spec.enabled
+                                    ? Duration.zero
+                                    : _pressed
+                                    ? const Duration(milliseconds: 90)
+                                    : spec.motionReleaseDuration,
+                                curve: spec.settleSpringCurve,
+                                child: decorated,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      inner!,
+                    ],
+                  ),
+                );
+              },
+              child: child,
             ),
-            child: decorated,
           ),
         );
       },
     );
   }
 }
+
+Color _raisedCardColor(BuildContext context) =>
+    prism.SurfaceContext(context).raisedSurfaceLevel
+        .colorOf(prism.Theme.of(context).colorScheme);
 
 /// 值变化弹跳徽章：受全局 `appMotionIntensity` 实时驱动。
 class PrismValueBadge extends StatefulWidget {
@@ -632,6 +716,11 @@ class _PrismValueBadgeState extends State<PrismValueBadge>
   }
 }
 
+const _switchFadeFraction = 0.26;
+
+double _switchFade(double progress) =>
+    Curves.easeInOut.transform((progress / _switchFadeFraction).clamp(0.0, 1.0));
+
 /// 页面/分区切换过渡：受全局 `appMotionIntensity` 实时驱动。
 class PrismSlideThroughTransition extends StatelessWidget {
   const PrismSlideThroughTransition({
@@ -665,33 +754,30 @@ class PrismSlideThroughTransition extends StatelessWidget {
       child: child,
       builder: (context, child) {
         final spec = PrismMotionSpec.current;
-        if (!spec.enabled) {
-          return Opacity(
-            opacity: secondary.value > 0 ? 0.0 : 1.0,
-            child: Transform.translate(offset: Offset.zero, child: child),
-          );
-        }
-        if (secondary.value > 0) {
-          final p = Curves.easeOutCubic
-              .transform((secondary.value / 0.25).clamp(0.0, 1.0))
-              .clamp(0.0, 1.0);
-          final opacity = (1 - p).clamp(0.0, 1.0);
-          final dy = -spec.pageExitY * p;
-          return Opacity(
+        final enter = primary.value;
+        final exit = secondary.value;
+        final opacity = spec.enabled
+            ? _switchFade(enter) * (1.0 - _switchFade(exit))
+            : exit > 0
+            ? 0.0
+            : 1.0;
+        final exitLift = Curves.easeOutCubic.transform(
+          (exit / _switchFadeFraction).clamp(0.0, 1.0),
+        );
+        final enterOffset = Offset(
+          0,
+          (1.0 - spec.settleLiftCurve.transform(enter)) * spec.pageEnterY,
+        );
+        final offset = spec.enabled
+            ? _settleTranslation(context, enterOffset) -
+                  Offset(0, spec.pageExitY * exitLift)
+            : Offset.zero;
+        return IgnorePointer(
+          ignoring: opacity == 0 || secondary.status == AnimationStatus.forward,
+          child: Opacity(
             opacity: opacity,
-            child: Transform.translate(offset: Offset(0, dy), child: child),
-          );
-        }
-        final done = primary.value >= 1.0;
-        final t = done ? 1.0 : ((primary.value - 0.16) / 0.84).clamp(0.0, 1.0);
-        final lift = done ? 1.0 : spec.liftCurve.transform(t);
-        final fade = done
-            ? 1.0
-            : Curves.easeOut.transform((t / 0.55).clamp(0.0, 1.0));
-        final dy = done ? 0.0 : (1 - lift) * spec.pageEnterY;
-        return Opacity(
-          opacity: fade,
-          child: Transform.translate(offset: Offset(0, dy), child: child),
+            child: Transform.translate(offset: offset, child: child),
+          ),
         );
       },
     );
@@ -699,7 +785,7 @@ class PrismSlideThroughTransition extends StatelessWidget {
 }
 
 /// 上下文栏切换过渡：受全局 `appMotionIntensity` 实时驱动。
-class PrismBarTransition extends StatelessWidget {
+class PrismBarTransition extends StatefulWidget {
   const PrismBarTransition({
     super.key,
     required this.animation,
@@ -723,11 +809,54 @@ class PrismBarTransition extends StatelessWidget {
     return PrismBarTransition(animation: animation, child: child);
   }
 
+  static Widget layoutBuilder(Widget? current, List<Widget> previous) =>
+      prism.buildTransitionStack(
+        entries: [...previous, ?current],
+        current: current,
+        alignment: Alignment.centerLeft,
+      );
+
+  @override
+  State<PrismBarTransition> createState() => _PrismBarTransitionState();
+}
+
+class _PrismBarTransitionState extends State<PrismBarTransition> {
+  late double _exitStart;
+
+  @override
+  void initState() {
+    super.initState();
+    _exitStart = widget.animation.value;
+    widget.animation.addStatusListener(_trackExit);
+  }
+
+  @override
+  void didUpdateWidget(PrismBarTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation == widget.animation) return;
+    oldWidget.animation.removeStatusListener(_trackExit);
+    _exitStart = widget.animation.value;
+    widget.animation.addStatusListener(_trackExit);
+  }
+
+  @override
+  void dispose() {
+    widget.animation.removeStatusListener(_trackExit);
+    super.dispose();
+  }
+
+  void _trackExit(AnimationStatus status) {
+    if (status == AnimationStatus.reverse) {
+      _exitStart = widget.animation.value;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final animation = widget.animation;
     return AnimatedBuilder(
       animation: Listenable.merge([animation, appMotionIntensity]),
-      child: child,
+      child: widget.child,
       builder: (context, child) {
         final spec = PrismMotionSpec.current;
         if (!spec.enabled) {
@@ -738,26 +867,32 @@ class PrismBarTransition extends StatelessWidget {
         }
         final v = animation.value.clamp(0.0, 1.0);
         if (animation.status == AnimationStatus.reverse) {
-          final p = Curves.easeOut
-              .transform(((1 - v) / 0.26).clamp(0.0, 1.0))
-              .clamp(0.0, 1.0);
-          final opacity = (1 - p).clamp(0.0, 1.0);
-          final dx = -spec.barExitX * p;
+          final exitFraction = _exitStart.clamp(0.0, _switchFadeFraction);
+          final exit = exitFraction == 0
+              ? 1.0
+              : ((_exitStart - v) / exitFraction).clamp(0.0, 1.0);
+          final opacity =
+              _switchFade(_exitStart) * (1.0 - Curves.easeInOut.transform(exit));
+          final origin = _settleTranslation(
+            context,
+            Offset(
+              (1.0 - spec.settleSpringCurve.transform(_exitStart)) * spec.barEnterX,
+              0,
+            ),
+          ).dx;
+          final dx = origin - spec.barExitX * Curves.easeOut.transform(exit);
           return Opacity(
             opacity: opacity,
             child: Transform.translate(offset: Offset(dx, 0), child: child),
           );
         }
-        final done = v >= 1.0;
-        final t = done ? 1.0 : ((v - 0.16) / 0.84).clamp(0.0, 1.0);
-        final spring = done ? 1.0 : spec.springCurve.transform(t);
-        final fade = done
-            ? 1.0
-            : Curves.easeOut.transform((t / 0.51).clamp(0.0, 1.0));
-        final dx = done ? 0.0 : (1 - spring) * spec.barEnterX;
+        final dx = (1.0 - spec.settleSpringCurve.transform(v)) * spec.barEnterX;
         return Opacity(
-          opacity: fade,
-          child: Transform.translate(offset: Offset(dx, 0), child: child),
+          opacity: _switchFade(v),
+          child: Transform.translate(
+            offset: _settleTranslation(context, Offset(dx, 0)),
+            child: child,
+          ),
         );
       },
     );
@@ -1148,8 +1283,10 @@ class PrismSectionCard extends StatelessWidget {
           initialDelay: staggerDelay,
           child: PrismHoverGlow(
             radius: radius,
+            color: _raisedCardColor(context),
             child: prism.Card(
               radius: radius,
+              backgroundColor: const Color(0x00000000),
               inert: true,
               padding: EdgeInsets.zero,
               child: Column(
@@ -1208,8 +1345,10 @@ class PrismHoverCard extends StatelessWidget {
       radius: radius,
       enabled: hoverGlow,
       lift: lift,
+      color: _raisedCardColor(context),
       child: prism.Card(
         radius: radius,
+        backgroundColor: const Color(0x00000000),
         onPressed: onPressed,
         inert: inert ?? (onPressed == null),
         padding: padding,
@@ -1592,8 +1731,12 @@ class PrismMetricTile extends StatelessWidget {
 
     final baseCard = PrismHoverGlow(
       radius: prism.AppCorner.xl,
+      color: _raisedCardColor(context),
+      hoverScale: onPressed == null ? 1.0 : 1.02,
+      pressScale: onPressed == null ? 1.0 : 0.98,
       child: prism.Card(
         radius: prism.AppCorner.xl,
+        backgroundColor: const Color(0x00000000),
         onPressed: onPressed,
         inert: onPressed == null,
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
@@ -1632,14 +1775,11 @@ class PrismMetricTile extends StatelessWidget {
     final card = !showSubtitle && hasSubtitle
         ? prism.Tooltip(message: displaySubtitle, child: baseCard)
         : baseCard;
-    final result = onPressed == null
-        ? card
-        : PrismHoverMotion(hoverScale: 1.02, pressScale: 0.98, child: card);
-    if (staggerIndex == null) return result;
+    if (staggerIndex == null) return card;
     return PrismStaggerIn(
       index: staggerIndex!,
       initialDelay: staggerDelay,
-      child: result,
+      child: card,
     );
   }
 }
@@ -1960,8 +2100,10 @@ class PrismProgressPanel extends StatelessWidget {
         : '${(progress!.clamp(0.0, 1.0) * 100).round()}%';
     return PrismHoverGlow(
       radius: prism.AppCorner.lg,
+      color: _raisedCardColor(context),
       child: prism.Card(
         radius: prism.AppCorner.lg,
+        backgroundColor: const Color(0x00000000),
         inert: true,
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -2889,14 +3031,18 @@ class PrismCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final effectiveRadius = radius ?? prism.AppCorner.xl;
+    final outline = shape is OutlinedBorder ? shape as OutlinedBorder : null;
     final card = Padding(
       padding: margin,
       child: PrismHoverGlow(
         radius: effectiveRadius,
         enabled: hoverGlow,
+        color: _raisedCardColor(context),
+        shape: outline,
         child: prism.Card(
           radius: effectiveRadius,
-          shape: shape is OutlinedBorder ? shape as OutlinedBorder : null,
+          shape: outline,
+          backgroundColor: const Color(0x00000000),
           padding: padding,
           onPressed: onPressed,
           inert: onPressed == null,

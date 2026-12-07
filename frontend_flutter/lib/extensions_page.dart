@@ -2057,8 +2057,8 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
 
               return PrismHoverGlow(
                 radius: prism.AppCorner.lg,
+                color: colors.surfaceContainerLow,
                 child: prism.Surface(
-                  color: colors.surfaceContainerLow,
                   shape: prism.AppShape.lg,
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -2544,8 +2544,8 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
 
     return PrismHoverGlow(
       radius: prism.AppCorner.lg,
+      color: colors.surfaceContainerLow,
       child: prism.Surface(
-        color: colors.surfaceContainerLow,
         shape: prism.AppShape.lg,
         child: Padding(
           padding: const EdgeInsets.all(16),

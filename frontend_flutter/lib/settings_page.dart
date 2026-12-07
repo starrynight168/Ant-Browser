@@ -684,14 +684,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         child: AnimatedSwitcher(
                           duration: PrismMotionSpec.current.barDuration,
                           transitionBuilder: PrismBarTransition.switcherBuilder,
-                          layoutBuilder: (currentChild, previousChildren) =>
-                              Stack(
-                                alignment: Alignment.centerLeft,
-                                children: [
-                                  ...previousChildren,
-                                  if (currentChild != null) currentChild,
-                                ],
-                              ),
+                          layoutBuilder: PrismBarTransition.layoutBuilder,
                           child: KeyedSubtree(
                             key: ValueKey(_activeSection),
                             child: Row(
@@ -775,8 +768,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 Expanded(
                   child: prism.PageTransitionSwitcher(
                     duration: PrismMotionSpec.current.pageDuration,
-                    layoutBuilder: (entries) =>
-                        Stack(alignment: Alignment.topLeft, children: entries),
                     transitionBuilder: PrismSlideThroughTransition.builder,
                     child: SizedBox.expand(
                       key: ValueKey(_activeSection),

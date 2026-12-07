@@ -283,8 +283,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
       initialDelay: const Duration(milliseconds: 40),
       child: PrismHoverGlow(
         radius: prism.AppCorner.lg,
+        color: colors.surfaceContainerLow,
         child: prism.Surface(
-          color: colors.surfaceContainerLow,
           shape: prism.AppShape.lg,
           child: Padding(
             padding: const EdgeInsets.all(16),

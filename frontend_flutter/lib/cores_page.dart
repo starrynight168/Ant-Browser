@@ -1675,8 +1675,8 @@ class _CoresPageState extends State<CoresPage> {
       ],
       child: PrismHoverGlow(
         radius: prism.AppCorner.lg,
+        color: colors.surfaceContainerLow,
         child: prism.Surface(
-          color: colors.surfaceContainerLow,
           shape: prism.AppShape.lg,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
