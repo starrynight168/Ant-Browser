@@ -436,12 +436,8 @@ class _PrismStaggerInState extends State<PrismStaggerIn>
         final opacity = v >= 1.0
             ? 1.0
             : Curves.easeOut.transform((v / 0.62).clamp(0.0, 1.0));
-        final dx = v >= 1.0
-            ? 0.0
-            : ((1 - lift) * spec.staggerOffsetX).roundToDouble();
-        final dy = v >= 1.0
-            ? 0.0
-            : ((1 - lift) * spec.staggerOffsetY).roundToDouble();
+        final dx = v >= 1.0 ? 0.0 : (1 - lift) * spec.staggerOffsetX;
+        final dy = v >= 1.0 ? 0.0 : (1 - lift) * spec.staggerOffsetY;
         return Opacity(
           opacity: opacity,
           child: Transform.translate(offset: Offset(dx, dy), child: child),
@@ -555,14 +551,8 @@ class _PrismHoverGlowState extends State<PrismHoverGlow> {
             duration: spec.enabled ? spec.hoverDuration : Duration.zero,
             curve: spec.enabled ? spec.springCurve : Curves.linear,
             builder: (context, t, inner) => Transform.translate(
-              offset: Offset(0, -spec.hoverLiftY * t),
-              child: Transform.rotate(
-                angle: spec.hoverTilt * t,
-                child: Transform.scale(
-                  scale: 1.0 + spec.hoverScaleDelta * t,
-                  child: inner,
-                ),
-              ),
+              offset: Offset(0, -spec.hoverLiftY.roundToDouble() * t),
+              child: inner,
             ),
             child: decorated,
           ),
@@ -686,7 +676,7 @@ class PrismSlideThroughTransition extends StatelessWidget {
               .transform((secondary.value / 0.25).clamp(0.0, 1.0))
               .clamp(0.0, 1.0);
           final opacity = (1 - p).clamp(0.0, 1.0);
-          final dy = (-spec.pageExitY * p).roundToDouble();
+          final dy = -spec.pageExitY * p;
           return Opacity(
             opacity: opacity,
             child: Transform.translate(offset: Offset(0, dy), child: child),
@@ -698,7 +688,7 @@ class PrismSlideThroughTransition extends StatelessWidget {
         final fade = done
             ? 1.0
             : Curves.easeOut.transform((t / 0.55).clamp(0.0, 1.0));
-        final dy = done ? 0.0 : ((1 - lift) * spec.pageEnterY).roundToDouble();
+        final dy = done ? 0.0 : (1 - lift) * spec.pageEnterY;
         return Opacity(
           opacity: fade,
           child: Transform.translate(offset: Offset(0, dy), child: child),
@@ -752,7 +742,7 @@ class PrismBarTransition extends StatelessWidget {
               .transform(((1 - v) / 0.26).clamp(0.0, 1.0))
               .clamp(0.0, 1.0);
           final opacity = (1 - p).clamp(0.0, 1.0);
-          final dx = (-spec.barExitX * p).roundToDouble();
+          final dx = -spec.barExitX * p;
           return Opacity(
             opacity: opacity,
             child: Transform.translate(offset: Offset(dx, 0), child: child),
@@ -764,7 +754,7 @@ class PrismBarTransition extends StatelessWidget {
         final fade = done
             ? 1.0
             : Curves.easeOut.transform((t / 0.51).clamp(0.0, 1.0));
-        final dx = done ? 0.0 : ((1 - spring) * spec.barEnterX).roundToDouble();
+        final dx = done ? 0.0 : (1 - spring) * spec.barEnterX;
         return Opacity(
           opacity: fade,
           child: Transform.translate(offset: Offset(dx, 0), child: child),
