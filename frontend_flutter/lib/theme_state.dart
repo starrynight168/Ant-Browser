@@ -130,8 +130,8 @@ class PrismMotionSpec {
   Curve get settleLiftCurve => _withoutOvershoot(liftCurve);
 
   static Curve _withoutOvershoot(Curve curve) {
-    if (curve is Cubic && curve.b > 1.0) {
-      return Cubic(curve.a, 1.0, curve.c, curve.d);
+    if (curve is Cubic && curve.b > 0.86) {
+      return Cubic(curve.a, 0.86, curve.c, curve.d);
     }
     return curve;
   }
@@ -208,7 +208,7 @@ class PrismMotionSpec {
           0.36,
           1.0,
         ),
-        smoothCurve: const Cubic(0.22, 1.0, 0.36, 1.0),
+        smoothCurve: const Cubic(0.22, 0.86, 0.36, 1.0),
         pageDuration: Duration(milliseconds: _lerpInt(120, 540, u)),
         barDuration: Duration(milliseconds: _lerpInt(100, 440, u)),
         staggerDuration: Duration(milliseconds: _lerpInt(120, 540, u)),
@@ -266,7 +266,7 @@ class PrismMotionSpec {
         _lerp(0.36, 0.38, u),
         1.0,
       ),
-      smoothCurve: const Cubic(0.22, 1.0, 0.36, 1.0),
+      smoothCurve: const Cubic(0.22, 0.86, 0.36, 1.0),
       pageDuration: Duration(milliseconds: _lerpInt(540, 1050, u)),
       barDuration: Duration(milliseconds: _lerpInt(440, 850, u)),
       staggerDuration: Duration(milliseconds: _lerpInt(540, 1100, u)),
