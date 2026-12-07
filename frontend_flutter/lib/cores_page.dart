@@ -1162,6 +1162,15 @@ class _CoresPageState extends State<CoresPage> {
       (core) => core?['isDefault'] == true,
       orElse: () => null,
     );
+    final defaultCoreName = '${defaultCore?['coreName'] ?? ''}'.trim();
+    final defaultCoreVersion = '${defaultCore?['chromeVersion'] ?? ''}'.trim();
+    final defaultCoreDisplay = defaultCore == null
+        ? '未设置'
+        : defaultCoreName.isNotEmpty
+        ? defaultCoreName
+        : defaultCoreVersion.isNotEmpty
+        ? 'Chrome $defaultCoreVersion'
+        : '已配置';
     final totalInstances = _cores.fold<int>(
       0,
       (sum, core) => sum + ((core['instanceCount'] as num?)?.toInt() ?? 0),
@@ -1181,18 +1190,16 @@ class _CoresPageState extends State<CoresPage> {
       ),
       PrismMetricTile(
         label: '默认内核',
-        value: defaultCore == null
-            ? '未设置'
-            : '${defaultCore['chromeVersion'] ?? '已配置'}',
-        subtitle: defaultCore == null
-            ? null
-            : '${defaultCore['coreName'] ?? '未命名内核'}',
+        value: defaultCoreDisplay,
+        subtitle: defaultCoreVersion.isNotEmpty
+            ? 'Chrome $defaultCoreVersion'
+            : null,
         glyph: AntGlyphs.checkCircle,
         tone: defaultCore != null ? PrismTone.info : PrismTone.warning,
         onPressed: defaultCore == null
             ? null
             : () {
-                final name = '${defaultCore['coreName'] ?? ''}'.trim();
+                final name = defaultCoreName;
                 setState(() {
                   if (_searchController.text.trim() == name &&
                       name.isNotEmpty) {
@@ -1284,20 +1291,11 @@ class _CoresPageState extends State<CoresPage> {
         enabled: !_busy,
         onSelected: (value) {
           switch (value) {
-            case 'scan':
-              _scan();
-              break;
-            case 'import':
-              _import();
-              break;
-            case 'add':
-              _edit();
+            case 'capability':
+              _showCapabilityTableModal();
               break;
             case 'settings-toggle':
               setState(() => _settingsExpanded = !_settingsExpanded);
-              break;
-            case 'settings-edit':
-              _editSettings();
               break;
             case 'refresh':
               _load();
@@ -1305,14 +1303,11 @@ class _CoresPageState extends State<CoresPage> {
           }
         },
         itemBuilder: (_) => [
-          const PrismMenuItem(value: 'scan', child: Text('扫描本地内核')),
-          const PrismMenuItem(value: 'import', child: Text('导入本地内核')),
-          const PrismMenuItem(value: 'add', child: Text('添加内核路径')),
+          const PrismMenuItem(value: 'capability', child: Text('内核能力表')),
           PrismMenuItem(
             value: 'settings-toggle',
-            child: Text(_settingsExpanded ? '收起全局设置详情' : '展开全局设置详情'),
+            child: Text(_settingsExpanded ? '收起全局设置' : '查看全局设置'),
           ),
-          const PrismMenuItem(value: 'settings-edit', child: Text('编辑全局浏览器设置')),
           const PrismMenuItem(value: 'refresh', child: Text('刷新内核列表')),
         ],
       ),
@@ -1474,19 +1469,15 @@ class _CoresPageState extends State<CoresPage> {
           icon: const PrismGlyph(AntGlyphs.gridView, size: 14),
           label: const Text('内核能力表'),
         ),
-        prism.TextButton.icon(
-          onPressed: () =>
-              setState(() => _settingsExpanded = !_settingsExpanded),
-          icon: PrismGlyph(
-            _settingsExpanded ? AntGlyphs.chevronUp : AntGlyphs.chevronDown,
-            size: 14,
-          ),
-          label: Text(_settingsExpanded ? '收起详情' : '展开详情'),
-        ),
         prism.OutlinedButton.icon(
           onPressed: _busy ? null : _editSettings,
           icon: const PrismGlyph(AntGlyphs.edit, size: 14),
           label: const Text('编辑设置'),
+        ),
+        prism.IconButton(
+          tooltip: '收起',
+          onPressed: () => setState(() => _settingsExpanded = false),
+          icon: const PrismGlyph(AntGlyphs.chevronUp, size: 16),
         ),
       ],
       child: Column(
@@ -1520,47 +1511,42 @@ class _CoresPageState extends State<CoresPage> {
               ),
             ],
           ),
-          PrismCollapsible(
-            expanded: _settingsExpanded,
+          const SizedBox(height: 14),
+          prism.Surface(
+            color: colors.surfaceContainerLow,
+            shape: prism.AppShape.lg,
             child: Padding(
-              padding: const EdgeInsets.only(top: 14),
-              child: prism.Surface(
-                color: colors.surfaceContainerLow,
-                shape: prism.AppShape.lg,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 10,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  kvRow('用户数据目录', userDataRoot.isEmpty ? '默认目录' : userDataRoot),
+                  kvRow(
+                    '默认启动页',
+                    startUrls.isEmpty ? '未配置' : startUrls.join(' · '),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      kvRow('用户数据目录', userDataRoot.isEmpty ? '默认目录' : userDataRoot),
-                      kvRow(
-                        '默认启动页',
-                        startUrls.isEmpty ? '未配置' : startUrls.join(' · '),
-                      ),
-                      kvRow(
-                        '自定义桥接 DNS',
-                        bridgeCustomDns.isEmpty
-                            ? '跟随节点/订阅 DNS'
-                            : bridgeCustomDns.replaceAll('\n', ' · '),
-                      ),
-                      kvRow(
-                        '默认指纹参数',
-                        fingerprintArgs.isEmpty
-                            ? '未配置'
-                            : '${fingerprintArgs.length} 项（${fingerprintArgs.take(2).join(', ')}${fingerprintArgs.length > 2 ? '…' : ''}）',
-                      ),
-                      kvRow(
-                        '默认启动参数',
-                        launchArgs.isEmpty
-                            ? '未配置'
-                            : '${launchArgs.length} 项（${launchArgs.take(2).join(', ')}${launchArgs.length > 2 ? '…' : ''}）',
-                      ),
-                    ],
+                  kvRow(
+                    '自定义桥接 DNS',
+                    bridgeCustomDns.isEmpty
+                        ? '跟随节点/订阅 DNS'
+                        : bridgeCustomDns.replaceAll('\n', ' · '),
                   ),
-                ),
+                  kvRow(
+                    '默认指纹参数',
+                    fingerprintArgs.isEmpty
+                        ? '未配置'
+                        : '${fingerprintArgs.length} 项（${fingerprintArgs.take(2).join(', ')}${fingerprintArgs.length > 2 ? '…' : ''}）',
+                  ),
+                  kvRow(
+                    '默认启动参数',
+                    launchArgs.isEmpty
+                        ? '未配置'
+                        : '${launchArgs.length} 项（${launchArgs.take(2).join(', ')}${launchArgs.length > 2 ? '…' : ''}）',
+                  ),
+                ],
               ),
             ),
           ),
@@ -1891,8 +1877,13 @@ class _CoresPageState extends State<CoresPage> {
           ],
           const SizedBox(height: 16),
           _buildToolbar(context),
-          const SizedBox(height: 16),
-          _buildCoreSettingsCard(context),
+          PrismCollapsible(
+            expanded: _settingsExpanded,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: _buildCoreSettingsCard(context),
+            ),
+          ),
           const SizedBox(height: 16),
           Expanded(child: _buildCoresListCard(context, filteredCores)),
         ],
