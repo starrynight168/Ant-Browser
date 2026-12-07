@@ -1640,6 +1640,8 @@ class _BrowserListPageState extends State<BrowserListPage> {
       final currentProxyConfig =
           (profile['proxyConfig'] ?? '').toString().trim();
       final currentProxyMode = (profile['proxyMode'] ?? '').toString().trim();
+      final currentProxyGroupName =
+          (profile['proxyGroupName'] ?? '').toString().trim();
 
       (String, String) proxyProtocolAndEndpoint(Map<String, dynamic> proxy) {
         final cfg = (proxy['proxyConfig'] ?? '').toString().trim();
@@ -1961,11 +1963,19 @@ class _BrowserListPageState extends State<BrowserListPage> {
                                                               const SizedBox(
                                                                 width: 8,
                                                               ),
-                                                              PrismBadge(
-                                                                label:
-                                                                    groupName,
-                                                                tone: PrismTone
-                                                                    .neutral,
+                                                              ConstrainedBox(
+                                                                constraints:
+                                                                    const BoxConstraints(
+                                                                      maxWidth:
+                                                                          140,
+                                                                    ),
+                                                                child:
+                                                                    PrismBadge(
+                                                                      label:
+                                                                          groupName,
+                                                                      tone: PrismTone
+                                                                          .neutral,
+                                                                    ),
                                                               ),
                                                             ],
                                                           ],
@@ -2056,10 +2066,19 @@ class _BrowserListPageState extends State<BrowserListPage> {
                                       Builder(
                                         builder: (context) {
                                           final gid = (group['groupId'] ?? '')
-                                              .toString();
+                                              .toString()
+                                              .trim();
+                                          final gname =
+                                              (group['groupName'] ?? '')
+                                                  .toString()
+                                                  .trim();
                                           final isCurrent =
-                                              gid.isNotEmpty &&
-                                              gid == currentProxyId;
+                                              (gid.isNotEmpty &&
+                                                  gid == currentProxyId) ||
+                                              (currentProxyMode == 'dynamic' &&
+                                                  gname.isNotEmpty &&
+                                                  gname ==
+                                                      currentProxyGroupName);
                                           final iconTone = PrismToneColors.of(
                                             context,
                                             isCurrent

@@ -322,6 +322,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
 
   Widget _buildOverviewStrip(
     List<_BookmarkEntry> protectedEntries,
+    List<_BookmarkEntry> filteredProtected,
     List<_BookmarkEntry> regularEntries,
     bool isFiltering,
   ) {
@@ -350,7 +351,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
         subtitle: protectedEntries.any((e) => e.openOnStart) ? '启动时打开' : null,
         glyph: AntGlyphs.shield,
         tone: PrismTone.success,
-        onPressed: protectedEntries.isEmpty
+        onPressed: filteredProtected.isEmpty
             ? null
             : () => setState(() => _protectedExpanded = !_protectedExpanded),
         staggerIndex: 2,
@@ -586,7 +587,12 @@ class _BookmarksPageState extends State<BookmarksPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildOverviewStrip(protectedEntries, regularEntries, isFiltering),
+          _buildOverviewStrip(
+            protectedEntries,
+            filteredProtected,
+            regularEntries,
+            isFiltering,
+          ),
           const SizedBox(height: 16),
           _buildToolbar(),
           const SizedBox(height: 16),
