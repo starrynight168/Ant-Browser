@@ -2196,6 +2196,7 @@ socks5://user:password@proxy.example.com:1080''',
       );
       if (accepted != true || !mounted) return;
       final selected = List<bool>.filled(candidates.length, true);
+      var overwriteSameName = false;
       final confirmed = await showPrismDialog<bool>(
         context: context,
         useRootNavigator: false,
@@ -2206,52 +2207,108 @@ socks5://user:password@proxy.example.com:1080''',
               title: Text('导入预览（${candidates.length} 个）'),
               content: SizedBox(
                 width: 560,
-                height: 420,
-                child: prism.Surface(
-                  color: colors.surfaceContainerLow,
-                  shape: prism.AppShape.lg,
-                  clipBehavior: Clip.antiAlias,
-                  child: ListView.separated(
-                    itemCount: candidates.length,
-                    separatorBuilder: (_, __) => const prism.Divider(height: 1),
-                    itemBuilder: (context, index) {
-                      final item = candidates[index];
-                      final nodeType = (item['type'] ?? '').toString().trim();
-                      return PrismListTile(
-                        dense: true,
-                        leading: prism.Checkbox(
-                          value: selected[index],
-                          onChanged: (value) =>
-                              setDialog(() => selected[index] = value ?? false),
+                height: 460,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    prism.Surface(
+                      color: colors.surfaceContainerLow,
+                      shape: prism.AppShape.md,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
                         ),
-                        title: Text(
-                          (item['name'] ?? '').toString(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: prism.AppTextStyle.subheadline.of(
-                            context,
-                            emphasized: true,
-                          ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '覆盖同名代理',
+                                    style: prism.AppTextStyle.subheadline.of(
+                                      context,
+                                      emphasized: true,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '开启后按名称更新已有代理并保留原 ID 与实例绑定；关闭时仅跳过名称和配置完全一致的条目。',
+                                    style: prism.AppTextStyle.caption1
+                                        .of(context)
+                                        .copyWith(
+                                          color: colors.onSurfaceVariant,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            prism.Switch(
+                              value: overwriteSameName,
+                              onChanged: (value) =>
+                                  setDialog(() => overwriteSameName = value),
+                            ),
+                          ],
                         ),
-                        subtitle: Text(
-                          (item['config'] ?? '').toString(),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: prism.AppTextStyle.caption1
-                              .of(context)
-                              .copyWith(color: colors.onSurfaceVariant),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: prism.Surface(
+                        color: colors.surfaceContainerLow,
+                        shape: prism.AppShape.lg,
+                        clipBehavior: Clip.antiAlias,
+                        child: ListView.separated(
+                          itemCount: candidates.length,
+                          separatorBuilder: (_, __) =>
+                              const prism.Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            final item = candidates[index];
+                            final nodeType = (item['type'] ?? '')
+                                .toString()
+                                .trim();
+                            return PrismListTile(
+                              dense: true,
+                              leading: prism.Checkbox(
+                                value: selected[index],
+                                onChanged: (value) => setDialog(
+                                  () => selected[index] = value ?? false,
+                                ),
+                              ),
+                              title: Text(
+                                (item['name'] ?? '').toString(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: prism.AppTextStyle.subheadline.of(
+                                  context,
+                                  emphasized: true,
+                                ),
+                              ),
+                              subtitle: Text(
+                                (item['config'] ?? '').toString(),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: prism.AppTextStyle.caption1
+                                    .of(context)
+                                    .copyWith(color: colors.onSurfaceVariant),
+                              ),
+                              trailing: nodeType.isNotEmpty
+                                  ? PrismBadge(
+                                      label: nodeType.toUpperCase(),
+                                      tone: PrismTone.neutral,
+                                    )
+                                  : null,
+                              onTap: () => setDialog(
+                                () => selected[index] = !selected[index],
+                              ),
+                            );
+                          },
                         ),
-                        trailing: nodeType.isNotEmpty
-                            ? PrismBadge(
-                                label: nodeType.toUpperCase(),
-                                tone: PrismTone.neutral,
-                              )
-                            : null,
-                        onTap: () =>
-                            setDialog(() => selected[index] = !selected[index]),
-                      );
-                    },
-                  ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               actions: [
@@ -2276,6 +2333,23 @@ socks5://user:password@proxy.example.com:1080''',
         if (selected[i]) retained.add(candidates[i]);
       }
       final next = [..._proxies];
+      final usedIds = <String>{
+        for (final proxy in next)
+          if ((proxy['proxyId'] ?? '').toString().trim().isNotEmpty)
+            (proxy['proxyId'] ?? '').toString().trim(),
+      };
+      final baseMicros = DateTime.now().microsecondsSinceEpoch;
+      var generatedSeq = 0;
+      String nextProxyId() {
+        while (true) {
+          final candidate = 'proxy-${baseMicros + generatedSeq}';
+          generatedSeq++;
+          if (usedIds.add(candidate)) return candidate;
+        }
+      }
+
+      var overwrittenCount = 0;
+      var addedCount = 0;
       for (var index = 0; index < retained.length; index++) {
         final item = retained[index];
         final name = (item['name'] ?? '').toString().trim();
@@ -2283,16 +2357,20 @@ socks5://user:password@proxy.example.com:1080''',
         final groupName = group.text.trim().isNotEmpty
             ? group.text.trim()
             : (item['groupName'] ?? '').toString().trim();
-        final existingIndex = next.indexWhere(
-          (proxy) =>
-              proxy['proxyName'] == name && proxy['proxyConfig'] == config,
-        );
+        final existingIndex = overwriteSameName
+            ? next.indexWhere(
+                (proxy) => (proxy['proxyName'] ?? '').toString().trim() == name,
+              )
+            : next.indexWhere(
+                (proxy) =>
+                    (proxy['proxyName'] ?? '').toString().trim() == name &&
+                    (proxy['proxyConfig'] ?? '').toString().trim() == config,
+              );
         final existing = existingIndex >= 0 ? next[existingIndex] : null;
+        final existingId = (existing?['proxyId'] ?? '').toString().trim();
         final row = <String, dynamic>{
           ...?existing,
-          'proxyId':
-              existing?['proxyId'] ??
-              'proxy-${DateTime.now().microsecondsSinceEpoch}-$index',
+          'proxyId': existingId.isNotEmpty ? existingId : nextProxyId(),
           'proxyName': name,
           'proxyConfig': config,
           'groupName': groupName,
@@ -2306,12 +2384,19 @@ socks5://user:password@proxy.example.com:1080''',
         _applyPreferredKernel(row, effectiveKernel);
         if (existingIndex >= 0) {
           next[existingIndex] = row;
+          overwrittenCount++;
         } else {
           next.add(row);
+          addedCount++;
         }
       }
       await _save(next);
-      if (mounted) showPrismNotice(context, '已导入 ${retained.length} 个代理');
+      if (mounted) {
+        final summary = overwrittenCount > 0
+            ? '已导入 ${retained.length} 个代理（新增 $addedCount，覆盖 $overwrittenCount）'
+            : '已导入 ${retained.length} 个代理';
+        showPrismNotice(context, summary);
+      }
     } catch (error) {
       if (mounted) showPrismNotice(context, error.toString());
     } finally {

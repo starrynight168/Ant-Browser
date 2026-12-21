@@ -496,6 +496,14 @@ class _AboutPageState extends State<AboutPage> {
     }
   }
 
+  Future<void> _openUpdatePackageLocation() async {
+    try {
+      await AppBridge.call('OpenUpdatePackageLocation');
+    } catch (error) {
+      if (mounted) showPrismNotice(context, '打开文件位置失败：$error');
+    }
+  }
+
   Future<void> _clearDownloadedUpdate() async {
     try {
       await AppBridge.call('ClearDownloadedAppUpdate');
@@ -1039,6 +1047,10 @@ class _AboutPageState extends State<AboutPage> {
                 runSpacing: 8,
                 children: [
                   prism.OutlinedButton(
+                    onPressed: _installing ? null : _openUpdatePackageLocation,
+                    child: const Text('打开位置'),
+                  ),
+                  prism.OutlinedButton(
                     onPressed: _installing ? null : _clearDownloadedUpdate,
                     child: const Text('忽略'),
                   ),
@@ -1083,6 +1095,11 @@ class _AboutPageState extends State<AboutPage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  if (hasError)
+                    prism.OutlinedButton(
+                      onPressed: _checking ? null : _checkUpdate,
+                      child: const Text('重新检查'),
+                    ),
                   if (updateAvailable && notesUrl.isNotEmpty)
                     prism.OutlinedButton(
                       onPressed: () => AppBridge.openExternal(notesUrl),

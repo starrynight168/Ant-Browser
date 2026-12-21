@@ -3471,7 +3471,11 @@ class _BrowserListPageState extends State<BrowserListPage> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: prism.OutlinedButton.icon(
-                    onPressed: () => _editFingerprintArgs(fingerprintArgs),
+                    onPressed: () => _editFingerprintArgs(
+                      fingerprintArgs,
+                      profileId: '${profile?['profileId'] ?? ''}',
+                      coreId: coreId ?? '',
+                    ),
                     icon: const PrismGlyph(AntGlyphs.tune, size: 16),
                     label: const Text('图形化指纹设置'),
                   ),
@@ -3773,8 +3777,17 @@ class _BrowserListPageState extends State<BrowserListPage> {
     }
   }
 
-  Future<void> _editFingerprintArgs(TextEditingController source) {
-    return showFingerprintArgsDialog(context: context, source: source);
+  Future<void> _editFingerprintArgs(
+    TextEditingController source, {
+    String profileId = '',
+    String coreId = '',
+  }) {
+    return showFingerprintArgsDialog(
+      context: context,
+      source: source,
+      profileId: profileId,
+      coreId: coreId,
+    );
   }
 
   Future<void> _showFingerprintCapabilityAndMatrix(String profileId, String coreId, List<String> args) {

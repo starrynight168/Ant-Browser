@@ -1,12 +1,38 @@
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import 'app_bridge.dart';
 import 'fingerprint_args.dart';
 import 'prism_widgets.dart';
+
+class _CapabilityWarning {
+  const _CapabilityWarning({
+    required this.label,
+    required this.statusLabel,
+    required this.note,
+  });
+
+  final String label;
+  final String statusLabel;
+  final String note;
+}
 
 Future<void> showFingerprintArgsDialog({
   required BuildContext context,
   required TextEditingController source,
+  String profileId = '',
+  String coreId = '',
 }) async {
+  Map<String, dynamic>? capabilityTable;
+  try {
+    final raw = await AppBridge.call(
+      'BrowserProfileFingerprintCapabilityTable',
+      [profileId, coreId],
+    );
+    if (raw is Map) {
+      capabilityTable = Map<String, dynamic>.from(raw);
+    }
+  } catch (_) {}
+  if (!context.mounted) return;
   final args = source.text
       .split('\n')
       .map((item) => item.trim())
@@ -418,7 +444,97 @@ Future<void> showFingerprintArgsDialog({
           rectNoise = '1';
         }
 
+        final currentVersionKey =
+            '${capabilityTable?['currentVersionKey'] ?? ''}'.trim();
+        final capabilityItems = <String, Map<String, dynamic>>{};
+        var currentVersionLabel = currentVersionKey;
+        if (capabilityTable != null && currentVersionKey.isNotEmpty) {
+          for (final version
+              in (capabilityTable['versions'] as List? ?? const [])
+                  .whereType<Map>()) {
+            if ('${version['key'] ?? ''}'.trim() == currentVersionKey) {
+              currentVersionLabel =
+                  '${version['label'] ?? currentVersionKey}'.trim();
+              break;
+            }
+          }
+          for (final group
+              in (capabilityTable['groups'] as List? ?? const [])
+                  .whereType<Map>()) {
+            for (final item
+                in (group['items'] as List? ?? const []).whereType<Map>()) {
+              final argKey = '${item['arg'] ?? ''}'.trim().toLowerCase();
+              if (argKey.isNotEmpty) {
+                capabilityItems[argKey] = Map<String, dynamic>.from(item);
+              }
+            }
+          }
+        }
+
+        List<_CapabilityWarning> evaluateCapabilityWarnings() {
+          if (currentVersionKey.isEmpty || capabilityItems.isEmpty) {
+            return const [];
+          }
+          final configuredArgs = <String, String>{};
+          void checkField(String key, String arg, String label) {
+            if (controllers[key]!.text.trim().isNotEmpty) {
+              configuredArgs[arg] = label;
+            }
+          }
+
+          checkField('seed', '--fingerprint', '指纹种子');
+          checkField('brand', '--fingerprint-brand', '浏览器品牌');
+          checkField('brandVersion', '--fingerprint-brand-version', '品牌版本');
+          checkField('platform', '--fingerprint-platform', '操作系统');
+          checkField('platformVersion', '--fingerprint-platform-version', '系统版本');
+          checkField('language', '--lang', '界面语言');
+          checkField('acceptLanguage', '--accept-lang', 'Accept-Language');
+          checkField('timezone', '--timezone', '时区');
+          checkField('windowSize', '--window-size', '窗口分辨率');
+          checkField('cpu', '--fingerprint-hardware-concurrency', 'CPU 核心数');
+          checkField('webrtc', '--webrtc-ip-handling-policy', 'WebRTC 策略');
+          if (canvasNoise.isNotEmpty) {
+            configuredArgs['--fingerprinting-canvas-image-data-noise'] =
+                'Canvas 噪声';
+          }
+          if (rectNoise.isNotEmpty) {
+            configuredArgs['--fingerprinting-client-rects-noise'] =
+                'ClientRects 噪声';
+          }
+          if (disableSpoofing.isNotEmpty) {
+            configuredArgs['--disable-spoofing'] = '排除伪装项';
+          }
+          for (final rawArg in unknownArgs) {
+            final flag = rawArg.split('=').first.trim().toLowerCase();
+            if (flag.isNotEmpty && !configuredArgs.containsKey(flag)) {
+              configuredArgs[flag] = flag;
+            }
+          }
+
+          final warnings = <_CapabilityWarning>[];
+          for (final entry in configuredArgs.entries) {
+            final item = capabilityItems[entry.key.toLowerCase()];
+            if (item == null) continue;
+            final support = item['support'];
+            if (support is! Map) continue;
+            final status = '${support[currentVersionKey] ?? ''}'
+                .trim()
+                .toLowerCase();
+            if (status != 'unsupported' && status != 'unverified') continue;
+            final note = '${item['note'] ?? ''}'.trim();
+            warnings.add(
+              _CapabilityWarning(
+                label: entry.value,
+                statusLabel: status == 'unsupported' ? '当前内核不支持' : '当前内核未验证',
+                note: note,
+              ),
+            );
+          }
+          return warnings;
+        }
+
         final validationErrors = validateFields();
+        final capabilityWarnings = evaluateCapabilityWarnings();
         return PrismDialog(
           title: const Text('图形化指纹设置'),
           content: SizedBox(
@@ -431,6 +547,20 @@ Future<void> showFingerprintArgsDialog({
                     tone: PrismTone.danger,
                     title: '配置需要修正',
                     message: validationErrors.take(4).join('；'),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (capabilityWarnings.isNotEmpty) ...[
+                  PrismBanner(
+                    tone: PrismTone.warning,
+                    title:
+                        '当前内核（$currentVersionLabel）有 ${capabilityWarnings.length} 项指纹参数受限',
+                    message: capabilityWarnings
+                        .map(
+                          (w) =>
+                              '${w.label}（${w.statusLabel}）${w.note.isNotEmpty ? '：${w.note}' : ''}',
+                        )
+                        .join('\n'),
                   ),
                   const SizedBox(height: 12),
                 ],

@@ -40,6 +40,18 @@ class BookmarksPage extends StatefulWidget {
   State<BookmarksPage> createState() => _BookmarksPageState();
 }
 
+class _BookmarkSyncFeedback {
+  const _BookmarkSyncFeedback({
+    required this.tone,
+    required this.title,
+    required this.lines,
+  });
+
+  final PrismTone tone;
+  final String title;
+  final List<String> lines;
+}
+
 class _BookmarksPageState extends State<BookmarksPage> {
   static const _protectedUrl = 'ant://fingerprint-check';
   final List<_BookmarkEntry> _entries = [];
@@ -49,6 +61,8 @@ class _BookmarksPageState extends State<BookmarksPage> {
   bool _loading = true;
   bool _saving = false;
   bool _syncing = false;
+  bool _dirty = false;
+  _BookmarkSyncFeedback? _syncFeedback;
 
   @override
   void initState() {
@@ -71,7 +85,14 @@ class _BookmarksPageState extends State<BookmarksPage> {
   List<_BookmarkEntry> get _regularEntries =>
       _entries.where((e) => !e.isProtected).toList();
 
-  Future<void> _load() async {
+  Future<void> _load({bool confirmDiscard = false}) async {
+    if (confirmDiscard && _dirty) {
+      final confirmed = await _confirm(
+        '放弃未保存的修改？',
+        '当前书签列表有未保存的更改，刷新后将丢失这些修改。',
+      );
+      if (!confirmed || !mounted) return;
+    }
     setState(() => _loading = true);
     try {
       final result = await AppBridge.call('BookmarkList');
@@ -94,6 +115,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
         _entries
           ..clear()
           ..addAll(nextEntries);
+        _dirty = false;
       });
       for (final item in old) {
         item.dispose();
@@ -113,12 +135,16 @@ class _BookmarksPageState extends State<BookmarksPage> {
       _entries.add(
         _BookmarkEntry(id: _nextId++, name: '', url: '', openOnStart: false),
       );
+      _dirty = true;
     });
   }
 
   void _removeEntry(_BookmarkEntry entry) {
     if (entry.isProtected) return;
-    setState(() => _entries.remove(entry));
+    setState(() {
+      _entries.remove(entry);
+      _dirty = true;
+    });
     entry.dispose();
   }
 
@@ -134,6 +160,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
         ..clear()
         ..addAll(protected)
         ..addAll(regular);
+      _dirty = true;
     });
   }
 
@@ -150,10 +177,26 @@ class _BookmarksPageState extends State<BookmarksPage> {
     setState(() => _saving = true);
     try {
       await AppBridge.call('BookmarkSave', [payload]);
+      if (mounted) setState(() => _dirty = false);
       try {
         final result = await AppBridge.call('BookmarkSyncToProfiles');
+        final feedback = _buildSyncFeedback(
+          result,
+          title: '书签已保存并同步',
+          alwaysShowSynced: false,
+        );
+        if (mounted) setState(() => _syncFeedback = feedback);
         _message(_syncMessage(result, prefix: '书签已保存'));
       } catch (error) {
+        if (mounted) {
+          setState(
+            () => _syncFeedback = _BookmarkSyncFeedback(
+              tone: PrismTone.warning,
+              title: '书签已保存，但同步失败',
+              lines: ['$error'],
+            ),
+          );
+        }
         _message('书签已保存，但同步失败：$error');
       }
     } catch (error) {
@@ -168,6 +211,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
     try {
       await AppBridge.call('BookmarkReset');
       await _load();
+      if (mounted) setState(() => _syncFeedback = null);
       _message('已恢复默认书签');
     } catch (error) {
       _message('恢复失败：$error');
@@ -175,16 +219,70 @@ class _BookmarksPageState extends State<BookmarksPage> {
   }
 
   Future<void> _sync() async {
-    if (!await _confirm('同步到现有实例', '把当前书签同步到已停止的浏览器实例。')) return;
+    if (_dirty) {
+      final proceed = await _confirm(
+        '存在未保存修改',
+        '同步只会把上次已保存的书签写入现有实例。是否继续同步？',
+      );
+      if (!proceed || !mounted) return;
+    } else {
+      if (!await _confirm('同步到现有实例', '把当前书签同步到已停止的浏览器实例。')) return;
+    }
     setState(() => _syncing = true);
     try {
       final result = await AppBridge.call('BookmarkSyncToProfiles');
+      final feedback = _buildSyncFeedback(
+        result,
+        title: '书签同步完成',
+        alwaysShowSynced: true,
+      );
+      if (mounted) setState(() => _syncFeedback = feedback);
       _message(_syncMessage(result, prefix: '书签同步完成'));
     } catch (error) {
       _message('同步失败：$error');
     } finally {
       if (mounted) setState(() => _syncing = false);
     }
+  }
+
+  _BookmarkSyncFeedback _buildSyncFeedback(
+    dynamic result, {
+    required String title,
+    required bool alwaysShowSynced,
+  }) {
+    if (result is! Map) {
+      return _BookmarkSyncFeedback(
+        tone: PrismTone.success,
+        title: title,
+        lines: const [],
+      );
+    }
+    final synced = (result['synced'] as num?)?.toInt() ?? 0;
+    final skipped = (result['skipped'] as num?)?.toInt() ?? 0;
+    final failed = (result['failed'] as num?)?.toInt() ?? 0;
+    String joinNames(dynamic raw) => (raw is List ? raw : const [])
+        .map((e) => '$e'.trim())
+        .where((e) => e.isNotEmpty)
+        .join('、');
+    final lines = <String>[];
+    if (synced > 0 || alwaysShowSynced) {
+      lines.add('已同步 $synced 个实例');
+    }
+    if (skipped > 0) {
+      final names = joinNames(result['skippedList']);
+      lines.add(
+        '运行中跳过 $skipped 个${names.isNotEmpty ? '：$names' : ''}（停止后再同步）',
+      );
+    }
+    if (failed > 0) {
+      final names = joinNames(result['failedList']);
+      lines.add('同步失败 $failed 个${names.isNotEmpty ? '：$names' : ''}');
+    }
+    return _BookmarkSyncFeedback(
+      tone: failed > 0 || skipped > 0 ? PrismTone.warning : PrismTone.success,
+      title: title,
+      lines: lines,
+    );
   }
 
   Future<bool> _confirm(String title, String message) =>
@@ -256,6 +354,11 @@ class _BookmarksPageState extends State<BookmarksPage> {
                   child: PrismTextField(
                     controller: entry.nameController,
                     readOnly: protected,
+                    onChanged: protected
+                        ? null
+                        : (_) {
+                            if (!_dirty) setState(() => _dirty = true);
+                          },
                     decoration: const PrismInputDecoration(
                       labelText: '名称',
                       isDense: true,
@@ -268,6 +371,11 @@ class _BookmarksPageState extends State<BookmarksPage> {
                   child: PrismTextField(
                     controller: entry.urlController,
                     readOnly: protected,
+                    onChanged: protected
+                        ? null
+                        : (_) {
+                            if (!_dirty) setState(() => _dirty = true);
+                          },
                     decoration: const PrismInputDecoration(
                       labelText: '网址',
                       isDense: true,
@@ -276,15 +384,19 @@ class _BookmarksPageState extends State<BookmarksPage> {
                 ),
                 const SizedBox(width: 12),
                 prism.PressRegion(
-                  onTap: () =>
-                      setState(() => entry.openOnStart = !entry.openOnStart),
+                  onTap: () => setState(() {
+                    entry.openOnStart = !entry.openOnStart;
+                    _dirty = true;
+                  }),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       prism.Checkbox(
                         value: entry.openOnStart,
-                        onChanged: (value) =>
-                            setState(() => entry.openOnStart = value == true),
+                        onChanged: (value) => setState(() {
+                          entry.openOnStart = value == true;
+                          _dirty = true;
+                        }),
                       ),
                       const SizedBox(width: 6),
                       Text(
@@ -595,6 +707,28 @@ class _BookmarksPageState extends State<BookmarksPage> {
           ),
           const SizedBox(height: 16),
           _buildToolbar(),
+          if (_dirty) ...[
+            const SizedBox(height: 12),
+            PrismBanner(
+              tone: PrismTone.warning,
+              title: '有未保存的书签修改',
+              message: '离开页面或刷新前请点击“保存”，保存后会自动同步到未运行的实例。',
+            ),
+          ],
+          if (_syncFeedback != null) ...[
+            const SizedBox(height: 12),
+            PrismBanner(
+              tone: _syncFeedback!.tone,
+              title: _syncFeedback!.title,
+              message: _syncFeedback!.lines.isEmpty
+                  ? '已完成同步。'
+                  : _syncFeedback!.lines.join('\n'),
+              trailing: prism.TextButton(
+                onPressed: () => setState(() => _syncFeedback = null),
+                child: const Text('关闭'),
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           Expanded(
             child: _loading
@@ -643,7 +777,9 @@ class _BookmarksPageState extends State<BookmarksPage> {
                                   ),
                                   prism.IconButton(
                                     tooltip: '刷新书签列表',
-                                    onPressed: _loading ? null : _load,
+                                    onPressed: _loading
+                                        ? null
+                                        : () => _load(confirmDiscard: true),
                                     icon: const PrismGlyph(
                                       AntGlyphs.refresh,
                                       size: 16,
