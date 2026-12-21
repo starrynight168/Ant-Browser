@@ -9,17 +9,6 @@ import (
 	"strings"
 )
 
-func (a *App) backupResolveDBPath(cfg *config.Config) string {
-	if cfg == nil {
-		return a.resolveAppPath("data/app.db")
-	}
-	path := strings.TrimSpace(cfg.Database.SQLite.Path)
-	if path == "" {
-		path = "data/app.db"
-	}
-	return a.resolveAppPath(path)
-}
-
 func (a *App) backupResolveUserDataRoot(cfg *config.Config) string {
 	if cfg == nil {
 		return a.resolveAppPath("data")

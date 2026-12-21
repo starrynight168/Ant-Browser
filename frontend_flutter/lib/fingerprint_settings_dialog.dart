@@ -520,12 +520,18 @@ Future<void> showFingerprintArgsDialog({
             final status = '${support[currentVersionKey] ?? ''}'
                 .trim()
                 .toLowerCase();
-            if (status != 'unsupported' && status != 'unverified') continue;
+            final isUnsupported =
+                status == 'unsupported' ||
+                status == 'unsupported_measured' ||
+                status == 'unsupported_documented' ||
+                status == 'unsupported_policy';
+            final isUnknown = status == 'unknown' || status == 'unverified';
+            if (!isUnsupported && !isUnknown) continue;
             final note = '${item['note'] ?? ''}'.trim();
             warnings.add(
               _CapabilityWarning(
                 label: entry.value,
-                statusLabel: status == 'unsupported' ? '当前内核不支持' : '当前内核未验证',
+                statusLabel: isUnsupported ? '当前内核不支持' : '当前内核未验证',
                 note: note,
               ),
             );

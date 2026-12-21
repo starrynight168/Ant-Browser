@@ -31,13 +31,6 @@ func backupPathWithin(path, root string) bool {
 	return strings.HasPrefix(p, r)
 }
 
-func backupIsNoSuchTableError(err error) bool {
-	if err == nil {
-		return false
-	}
-	return strings.Contains(strings.ToLower(err.Error()), "no such table")
-}
-
 func backupUniqueNonEmpty(list []string) []string {
 	seen := map[string]struct{}{}
 	out := make([]string, 0, len(list))

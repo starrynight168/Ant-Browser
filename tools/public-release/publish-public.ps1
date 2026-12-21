@@ -28,7 +28,7 @@ Publish a sanitized snapshot to the public repository.
 param(
     [string]$Version,
     [string]$PublicRemote,
-    [string]$SourceRef = "master",
+    [string]$SourceRef = "HEAD",
     [string]$TargetBranch = "master",
     [string]$ReleasePrefix = "release/",
     [string]$TagPrefix = "v",
@@ -187,17 +187,13 @@ function Resolve-VersionValue {
         return Assert-VersionValue -Value $explicit -Source "publish version"
     }
 
-    $wailsConfigPath = Join-Path $repoRoot "wails.json"
-    if (-not (Test-Path -LiteralPath $wailsConfigPath)) {
-        throw "wails.json was not found and -Version was not provided."
+    $pubspec = (Invoke-Git -Args @("show", "${SourceRef}:frontend_flutter/pubspec.yaml")).Output
+    foreach ($line in $pubspec) {
+        if ($line -match '^version:\s*(\d+\.\d+\.\d+)(?:\+\d+)?\s*$') {
+            return Assert-VersionValue -Value $Matches[1] -Source "frontend_flutter/pubspec.yaml"
+        }
     }
-
-    $wailsConfig = Get-Content -LiteralPath $wailsConfigPath -Raw | ConvertFrom-Json
-    $resolvedVersion = Get-TrimmedText ([string]$wailsConfig.info.productVersion)
-    if ($resolvedVersion -eq "") {
-        throw "Could not resolve productVersion from wails.json. Pass -Version explicitly."
-    }
-    return Assert-VersionValue -Value $resolvedVersion -Source "wails.json productVersion"
+    throw "Could not resolve version from frontend_flutter/pubspec.yaml. Pass -Version explicitly."
 }
 
 function Resolve-CommitterIdentity {

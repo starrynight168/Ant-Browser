@@ -179,3 +179,25 @@ func TestSaveBrowserProxiesRebindsClearedProfileAfterSameNameReimport(t *testing
 		t.Fatalf("重新同名导入后应恢复实例绑定: id=%q err=%q", profile.ProxyId, profile.ProxyBindError)
 	}
 }
+
+func TestHealProfileProxyBindingsDoesNotCrossSubscriptionMatchByName(t *testing.T) {
+	profile := &browser.Profile{
+		ProfileId:         "p1",
+		ProfileName:       "实例1",
+		ProxyMode:         browser.ProxyModeFixed,
+		ProxyBindName:     "HK-01",
+		ProxyBindSourceID: "sub-a",
+		ProxyBindError:    "代理绑定已清理：代理「HK-01」已删除或不可用，绑定已清理，请重新选择代理（不会自动改为直连）",
+	}
+	app := newProxyHealTestApp(t, []browser.Proxy{
+		{ProxyId: "proxy-sub-b", ProxyName: "HK-01", SourceID: "sub-b", ProxyConfig: "socks5://127.0.0.1:2080"},
+	}, map[string]*browser.Profile{"p1": profile})
+
+	app.healProfileProxyBindings()
+	if profile.ProxyId != "" {
+		t.Fatalf("不同订阅来源的同名代理不应误绑，ProxyId = %q", profile.ProxyId)
+	}
+	if !strings.Contains(profile.ProxyBindError, "已删除或不可用") {
+		t.Fatalf("不同订阅来源不应清除失效错误态: %q", profile.ProxyBindError)
+	}
+}

@@ -234,12 +234,13 @@ func (a *App) updateAsset(version string, assetKey string, proxyConfig string, p
 	if !info.OK {
 		return AppUpdateAsset{}, "", fmt.Errorf("获取更新信息失败: %s", info.Error)
 	}
-	if version == "" {
-		version = info.LatestVersion
+	if version != "" && normalizeUpdateVersion(version) != normalizeUpdateVersion(info.LatestVersion) {
+		return AppUpdateAsset{}, "", fmt.Errorf("指定版本与最新版本不一致")
 	}
-	if !info.UpdateAvailable && version == info.CurrentVersion {
+	if !info.UpdateAvailable {
 		return AppUpdateAsset{}, "", fmt.Errorf("当前已是最新版本")
 	}
+	version = info.LatestVersion
 	asset, ok := info.Assets[assetKey]
 	if !ok || strings.TrimSpace(asset.URL) == "" {
 		return AppUpdateAsset{}, "", fmt.Errorf("没有适用于 %s 的更新包，请前往发布页手动下载", assetKey)
@@ -271,11 +272,16 @@ func (a *App) downloadAppUpdate(version string, assetKey string, proxyConfig str
 	if err != nil {
 		return err
 	}
+	if !a.updateDownloading.CompareAndSwap(false, true) {
+		return fmt.Errorf("更新正在下载")
+	}
 	client, releaseProxy, err := a.updatePinnedDownloadHTTPClientFor(proxyConfig, proxyID)
 	if err != nil {
+		a.updateDownloading.Store(false)
 		return fmt.Errorf("更新代理配置错误: %w", err)
 	}
 	taskErr := a.startBackgroundTask(func(ctx context.Context) {
+		defer a.updateDownloading.Store(false)
 		defer releaseProxy()
 		log := logger.New("AppUpdate")
 		emit := func(phase string, progress int, message string) {
@@ -289,6 +295,7 @@ func (a *App) downloadAppUpdate(version string, assetKey string, proxyConfig str
 		log.Info("应用更新包已下载", logger.F("version", version), logger.F("path", targetPath))
 	})
 	if taskErr != nil {
+		a.updateDownloading.Store(false)
 		releaseProxy()
 	}
 	return taskErr
@@ -357,7 +364,8 @@ func (a *App) downloadUpdatePackage(ctx context.Context, version string, asset A
 			// 服务端忽略了 Range，只能从头开始。
 			restart = resume > 0
 		case http.StatusPartialContent:
-			restart = parseContentRangeStart(response.Header.Get("Content-Range"), resume) != resume
+			rangeStart, ok := parseContentRangeStart(response.Header.Get("Content-Range"))
+			restart = !ok || rangeStart != resume
 		case http.StatusRequestedRangeNotSatisfiable:
 			restart = true
 		default:
@@ -468,12 +476,16 @@ func (a *App) downloadUpdatePackage(ctx context.Context, version string, asset A
 	keepPartial = false
 
 	emit("verifying", 80, "校验更新包")
-	if a.config.Update.VerifySHA256() && strings.TrimSpace(asset.SHA256) != "" {
+	if a.config.Update.VerifySHA256() {
+		expectedSHA256 := strings.TrimSpace(asset.SHA256)
+		if expectedSHA256 == "" {
+			return fmt.Errorf("校验更新包失败：缺少 SHA256 校验值")
+		}
 		sum, hashErr := sha256File(tempPath)
 		if hashErr != nil {
 			return fmt.Errorf("校验更新包失败: %s", hashErr.Error())
 		}
-		if !strings.EqualFold(sum, strings.TrimSpace(asset.SHA256)) {
+		if !strings.EqualFold(sum, expectedSHA256) {
 			return fmt.Errorf("校验更新包失败：SHA256 不匹配")
 		}
 	}
@@ -502,21 +514,38 @@ func partialDownloadSize(path string) (int64, error) {
 	return info.Size(), nil
 }
 
-func parseContentRangeStart(header string, fallback int64) int64 {
+func parseContentRangeStart(header string) (int64, bool) {
 	value := strings.TrimSpace(header)
 	if !strings.HasPrefix(strings.ToLower(value), "bytes ") {
-		return fallback
+		return 0, false
 	}
-	rangePart := strings.SplitN(strings.TrimSpace(value[len("bytes "):]), "/", 2)[0]
-	separator := strings.Index(rangePart, "-")
-	if separator <= 0 {
-		return fallback
+	rangePart, size, ok := strings.Cut(value[len("bytes "):], "/")
+	if !ok {
+		return 0, false
 	}
-	start, err := strconv.ParseInt(strings.TrimSpace(rangePart[:separator]), 10, 64)
-	if err != nil || start < 0 {
-		return fallback
+	startText, endText, ok := strings.Cut(rangePart, "-")
+	if !ok {
+		return 0, false
 	}
-	return start
+	parseNumber := func(text string) (int64, bool) {
+		if text == "" || strings.Trim(text, "0123456789") != "" {
+			return 0, false
+		}
+		n, err := strconv.ParseInt(text, 10, 64)
+		return n, err == nil
+	}
+	start, startOK := parseNumber(startText)
+	end, endOK := parseNumber(endText)
+	if !startOK || !endOK || end < start {
+		return 0, false
+	}
+	if size != "*" {
+		total, ok := parseNumber(size)
+		if !ok || total <= end {
+			return 0, false
+		}
+	}
+	return start, true
 }
 
 func waitForDownloadRetry(ctx context.Context, attempt int) error {
@@ -743,6 +772,11 @@ func (a *App) ApplyAppUpdate(version string, assetKey string) error {
 	return nil
 }
 
+// launchUpdateWaiterFn 便于单测注入失败场景，生产环境始终调用 a.launchUpdateWaiter。
+var launchUpdateWaiterFn = func(a *App, pending UpdatePendingInfo) error {
+	return a.launchUpdateWaiter(pending)
+}
+
 // ApplyPendingAppUpdate 复用上次已下载的安装包，只读本地标记、不联网。
 // 用于应用重启后“重新打开安装”，把等待 PID 更新为当前进程，避免旧 PID 已消失导致提前启动。
 func (a *App) ApplyPendingAppUpdate() error {
@@ -759,12 +793,14 @@ func (a *App) ApplyPendingAppUpdate() error {
 		return nil
 	}
 
+	previous := *pending
 	pending.PID = os.Getpid()
 	pending.CreatedAt = time.Now().Format(time.RFC3339)
 	if err := a.savePendingUpdate(*pending); err != nil {
 		return err
 	}
-	if err := a.launchUpdateWaiter(*pending); err != nil {
+	if err := launchUpdateWaiterFn(a, *pending); err != nil {
+		_ = a.savePendingUpdate(previous)
 		return err
 	}
 	logger.New("AppUpdate").Info("已重新安排退出后安装", logger.F("version", pending.Version), logger.F("path", pending.InstallerPath))

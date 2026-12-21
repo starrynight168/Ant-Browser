@@ -659,3 +659,70 @@ func TestSafeUpdatePackagePathRejectsTraversalAndAcceptsValid(t *testing.T) {
 		}
 	}
 }
+
+func TestDownloadUpdatePackageRejectsEmptySHA256WhenVerificationEnabled(t *testing.T) {
+	payload := []byte("unsigned-installer")
+	server := newUpdateAssetServer(t, payload, http.StatusOK)
+	app := newUpdateTestApp(t, "")
+	asset := AppUpdateAsset{Name: "setup.exe", URL: server.URL + "/setup.exe", SHA256: ""}
+
+	err := app.downloadUpdatePackage(context.Background(), "1.9.6", asset, server.Client(), func(string, int, string) {})
+	if err == nil || !strings.Contains(err.Error(), "缺少 SHA256") {
+		t.Fatalf("error = %v, want 缺少 SHA256", err)
+	}
+	if saved := app.loadDownloadedUpdate(); saved != nil {
+		t.Fatalf("缺少 SHA256 时不应写入已下载记录: %+v", saved)
+	}
+}
+
+func TestParseContentRangeStartRejectsMissingOrInvalidHeader(t *testing.T) {
+	for _, header := range []string{"", "invalid", "bytes 12-", "bytes 12-x/20", "bytes 12-10/20", "bytes 12-20/20"} {
+		if _, ok := parseContentRangeStart(header); ok {
+			t.Errorf("invalid Content-Range %q should be rejected", header)
+		}
+	}
+	if start, ok := parseContentRangeStart("bytes 1024-2047/4096"); !ok || start != 1024 {
+		t.Fatalf("got (%d, %v), want (1024, true)", start, ok)
+	}
+	if start, ok := parseContentRangeStart("bytes 12-19/*"); !ok || start != 12 {
+		t.Fatalf("got (%d, %v), want (12, true)", start, ok)
+	}
+}
+
+func TestApplyPendingAppUpdateRollsBackPIDOnLaunchFailure(t *testing.T) {
+	app := newUpdateTestApp(t, "")
+	app.version = "1.9.5"
+	installerPath := app.updateDataPath("updates", "1.9.6", "setup.exe")
+	if err := os.MkdirAll(filepath.Dir(installerPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(installerPath, []byte("installer"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	original := UpdatePendingInfo{
+		Version:       "1.9.6",
+		InstallerPath: installerPath,
+		PID:           999999,
+		CreatedAt:     "2026-12-20T00:00:00Z",
+	}
+	if err := app.savePendingUpdate(original); err != nil {
+		t.Fatal(err)
+	}
+
+	prevHook := launchUpdateWaiterFn
+	launchUpdateWaiterFn = func(*App, UpdatePendingInfo) error {
+		return fmt.Errorf("simulated waiter start failure")
+	}
+	t.Cleanup(func() { launchUpdateWaiterFn = prevHook })
+
+	if err := app.ApplyPendingAppUpdate(); err == nil {
+		t.Fatal("expected ApplyPendingAppUpdate to fail when waiter launch fails")
+	}
+	after := app.GetPendingAppUpdate()
+	if after == nil {
+		t.Fatal("pending update record should be preserved after rollback")
+	}
+	if after.PID != original.PID {
+		t.Fatalf("pending PID = %d, want rolled back %d", after.PID, original.PID)
+	}
+}

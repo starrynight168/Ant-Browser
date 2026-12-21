@@ -51,15 +51,6 @@ func normalizeNonEmptyStrings(items []string) []string {
 	return out
 }
 
-func ensureNewWindowLaunchArg(args []string) []string {
-	for _, arg := range args {
-		if strings.EqualFold(strings.TrimSpace(arg), "--new-window") {
-			return args
-		}
-	}
-	return append(args, "--new-window")
-}
-
 func browserDefaultStartURLs(cfg *config.Config) []string {
 	if cfg != nil && cfg.Browser.DefaultStartURLs != nil {
 		return normalizeNonEmptyStrings(cfg.Browser.DefaultStartURLs)
@@ -119,11 +110,6 @@ func profileRestoreLastSession(profile *BrowserProfile, cfg *config.Config) bool
 	default:
 		return browserRestoreLastSession(cfg)
 	}
-}
-
-func appendLaunchTargets(args []string, startURLs []string, defaultStartURLs []string, skipDefaultStartURLs bool, restoreLastSession bool) []string {
-	launchTargets, _, _ := buildBrowserLaunchTargets(startURLs, defaultStartURLs, skipDefaultStartURLs, restoreLastSession, false)
-	return browser.BuildLaunchArgs(args, launchTargets)
 }
 
 func (a *App) markProfileStoppedLocked(profileId string, profile *BrowserProfile) {

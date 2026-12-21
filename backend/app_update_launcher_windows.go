@@ -35,6 +35,10 @@ $deadline = (Get-Date).AddMinutes(30)
 while ((Get-Process -Id $TargetPid -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) {
     Start-Sleep -Milliseconds 400
 }
+if (Get-Process -Id $TargetPid -ErrorAction SilentlyContinue) {
+    Write-Log "application still running after timeout, cancelling installation: $TargetPid"
+    exit 1
+}
 if (-not (Test-Path -LiteralPath $Installer)) {
     Write-Log "installer missing: $Installer"
     exit 1

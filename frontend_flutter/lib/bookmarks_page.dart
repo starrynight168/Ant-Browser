@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'app_bridge.dart';
@@ -34,7 +36,9 @@ class _BookmarkEntry {
 }
 
 class BookmarksPage extends StatefulWidget {
-  const BookmarksPage({super.key});
+  const BookmarksPage({super.key, this.onDirtyChanged});
+
+  final ValueChanged<bool>? onDirtyChanged;
 
   @override
   State<BookmarksPage> createState() => _BookmarksPageState();
@@ -64,6 +68,12 @@ class _BookmarksPageState extends State<BookmarksPage> {
   bool _dirty = false;
   _BookmarkSyncFeedback? _syncFeedback;
 
+  void _setDirty(bool value) {
+    if (_dirty == value) return;
+    _dirty = value;
+    widget.onDirtyChanged?.call(value);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -72,6 +82,9 @@ class _BookmarksPageState extends State<BookmarksPage> {
 
   @override
   void dispose() {
+    if (_dirty) {
+      widget.onDirtyChanged?.call(false);
+    }
     _searchController.dispose();
     for (final entry in _entries) {
       entry.dispose();
@@ -115,7 +128,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
         _entries
           ..clear()
           ..addAll(nextEntries);
-        _dirty = false;
+        _setDirty(false);
       });
       for (final item in old) {
         item.dispose();
@@ -135,7 +148,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
       _entries.add(
         _BookmarkEntry(id: _nextId++, name: '', url: '', openOnStart: false),
       );
-      _dirty = true;
+      _setDirty(true);
     });
   }
 
@@ -143,7 +156,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
     if (entry.isProtected) return;
     setState(() {
       _entries.remove(entry);
-      _dirty = true;
+      _setDirty(true);
     });
     entry.dispose();
   }
@@ -160,7 +173,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
         ..clear()
         ..addAll(protected)
         ..addAll(regular);
-      _dirty = true;
+      _setDirty(true);
     });
   }
 
@@ -177,7 +190,11 @@ class _BookmarksPageState extends State<BookmarksPage> {
     setState(() => _saving = true);
     try {
       await AppBridge.call('BookmarkSave', [payload]);
-      if (mounted) setState(() => _dirty = false);
+      if (mounted &&
+          jsonEncode(payload) ==
+              jsonEncode(_entries.map((entry) => entry.toJson()).toList())) {
+        setState(() => _setDirty(false));
+      }
       try {
         final result = await AppBridge.call('BookmarkSyncToProfiles');
         final feedback = _buildSyncFeedback(
@@ -357,7 +374,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
                     onChanged: protected
                         ? null
                         : (_) {
-                            if (!_dirty) setState(() => _dirty = true);
+                            if (!_dirty) setState(() => _setDirty(true));
                           },
                     decoration: const PrismInputDecoration(
                       labelText: '名称',
@@ -374,7 +391,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
                     onChanged: protected
                         ? null
                         : (_) {
-                            if (!_dirty) setState(() => _dirty = true);
+                            if (!_dirty) setState(() => _setDirty(true));
                           },
                     decoration: const PrismInputDecoration(
                       labelText: '网址',
@@ -386,7 +403,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
                 prism.PressRegion(
                   onTap: () => setState(() {
                     entry.openOnStart = !entry.openOnStart;
-                    _dirty = true;
+                    _setDirty(true);
                   }),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -395,7 +412,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
                         value: entry.openOnStart,
                         onChanged: (value) => setState(() {
                           entry.openOnStart = value == true;
-                          _dirty = true;
+                          _setDirty(true);
                         }),
                       ),
                       const SizedBox(width: 6),
@@ -884,8 +901,8 @@ class _BookmarksPageState extends State<BookmarksPage> {
                           ),
                         ),
                       ),
-                    ],
-                  ),
+                  ],
+                ),
           ),
         ],
       ),

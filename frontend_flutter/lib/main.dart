@@ -532,7 +532,23 @@ class AntBrowserShell extends StatefulWidget {
 
 class _AntBrowserShellState extends State<AntBrowserShell> {
   String _activePath = '/browser/list';
+  bool _bookmarksDirty = false;
   BackupExportDraft? _backupExportDraft;
+
+  Future<void> _navigateTo(String path) async {
+    if (path == _activePath) return;
+    if (_activePath == '/browser/bookmarks' && _bookmarksDirty) {
+      final confirmed = await showPrismConfirmDialog(
+        context: context,
+        title: '放弃未保存的书签修改？',
+        message: '当前默认书签有未保存的更改，离开页面后将丢失这些修改。',
+        confirmLabel: '放弃并离开',
+      );
+      if (!confirmed || !mounted) return;
+      _bookmarksDirty = false;
+    }
+    setState(() => _activePath = path);
+  }
 
   void _configureBackupExport(String channel, BackupExportDraft draft) {
     setState(() {
@@ -621,7 +637,7 @@ class _AntBrowserShellState extends State<AntBrowserShell> {
           level: prism.BannerLevel.warning,
           onTap: id.isEmpty
               ? null
-              : () => setState(() => _activePath = '/browser/detail/$id'),
+              : () => unawaited(_navigateTo('/browser/detail/$id')),
         );
       },
     );
@@ -679,10 +695,8 @@ class _AntBrowserShellState extends State<AntBrowserShell> {
       );
       if (!mounted) return;
       if (openUpdate == true) {
-        setState(() {
-          _initialUpdateResultForAbout = result;
-          _activePath = '/profile';
-        });
+        setState(() => _initialUpdateResultForAbout = result);
+        await _navigateTo('/profile');
       } else if (latestVersion.isNotEmpty) {
         AppBridge.writeStorage(
           _dismissedUpdateVersionStorageKey,
@@ -863,7 +877,7 @@ class _AntBrowserShellState extends State<AntBrowserShell> {
                   unreadCount: _notificationStore.unreadCount,
                   updateAvailable: _updateAvailable,
                   onSelect: (path) {
-                    setState(() => _activePath = path);
+                    unawaited(_navigateTo(path));
                   },
                   onToggle: () =>
                       setState(() => _compactSidebar = !_compactSidebar),
@@ -978,12 +992,15 @@ class _AntBrowserShellState extends State<AntBrowserShell> {
                                 : _activePath == '/browser/logs'
                                 ? const LogsPage()
                                 : _activePath == '/browser/bookmarks'
-                                ? const BookmarksPage()
+                                ? BookmarksPage(
+                                    onDirtyChanged: (dirty) =>
+                                        _bookmarksDirty = dirty,
+                                  )
                                 : _activePath == '/notifications'
                                 ? NotificationsPage(
                                     store: _notificationStore,
                                     onNavigate: (path) =>
-                                        setState(() => _activePath = path),
+                                        unawaited(_navigateTo(path)),
                                   )
                                 : _activePath == '/browser/tags'
                                 ? const TagsPage()

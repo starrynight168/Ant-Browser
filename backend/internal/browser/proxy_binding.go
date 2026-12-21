@@ -186,7 +186,8 @@ func matchProxyBySnapshot(profile *Profile, proxies []Proxy, allowConfigFallback
 
 	if nameKey != "" {
 		if hit, ok := uniqueProxyMatch(proxies, func(item Proxy) bool {
-			return normalizeProxyBindValue(item.ProxyName) == nameKey
+			return normalizeProxyBindValue(item.ProxyName) == nameKey &&
+				proxySourceAllowsNameFallback(sourceIDKey, sourceURLKey, item)
 		}); ok {
 			return hit, true, "name"
 		}
@@ -219,4 +220,19 @@ func matchProxyBySnapshot(profile *Profile, proxies []Proxy, allowConfigFallback
 	}
 
 	return Proxy{}, false, ""
+}
+
+// proxySourceAllowsNameFallback 阻止纯名称匹配跨越不同的订阅来源。
+// 当实例快照记录了订阅来源且候选代理也带有订阅来源时，二者必须一致；
+// 若任一方无来源（例如手动删除后手动导入同名代理），仍允许按名称恢复。
+func proxySourceAllowsNameFallback(sourceIDKey string, sourceURLKey string, item Proxy) bool {
+	itemSourceID := normalizeProxyBindValue(item.SourceID)
+	itemSourceURL := normalizeProxyBindValue(item.SourceURL)
+	if sourceIDKey != "" && itemSourceID != "" && itemSourceID != sourceIDKey {
+		return false
+	}
+	if sourceURLKey != "" && itemSourceURL != "" && itemSourceURL != sourceURLKey {
+		return false
+	}
+	return true
 }

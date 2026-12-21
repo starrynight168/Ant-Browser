@@ -172,20 +172,6 @@ func (a *App) proxySpeedResultIsCurrent(item BrowserProxy, proxies []BrowserProx
 		isProxySpeedResultFresh(item.LastTestedAt, time.Now(), a.proxySpeedResultMaxAge())
 }
 
-func (a *App) proxySpeedConcurrencyLimit() int {
-	limit := config.DefaultProxySpeedConcurrency
-	if a != nil && a.config != nil && a.config.ProxyCheck.SpeedConcurrency > 0 {
-		limit = a.config.ProxyCheck.SpeedConcurrency
-	}
-	if limit > config.MaxProxySpeedConcurrency {
-		limit = config.MaxProxySpeedConcurrency
-	}
-	if limit < 1 {
-		limit = 1
-	}
-	return limit
-}
-
 func (a *App) proxySpeedResultMaxAge() time.Duration {
 	interval, _, _ := a.proxySpeedSchedule()
 	return interval

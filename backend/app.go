@@ -43,6 +43,7 @@ type App struct {
 	autoUpdateCheckMu           sync.RWMutex
 	autoUpdateCheckEnabled      bool
 	autoUpdateCheckWake         chan struct{}
+	updateDownloading           atomic.Bool
 	appRoot                     string
 	version                     string
 
