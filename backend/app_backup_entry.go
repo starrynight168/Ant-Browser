@@ -14,12 +14,6 @@ import (
 
 // BackupExportPackage 导出全量配置与数据到 ZIP。
 func (a *App) BackupExportPackage() (map[string]interface{}, error) {
-	if err := a.lockBackupMaintenance(); err != nil {
-		a.backupEmitExportProgress("error", 100, fmt.Sprintf("导出失败: %v", err))
-		return nil, err
-	}
-	defer a.maintenanceMu.Unlock()
-
 	if a.ctx == nil {
 		return nil, fmt.Errorf("应用上下文未初始化")
 	}
@@ -31,7 +25,9 @@ func (a *App) BackupExportPackage() (map[string]interface{}, error) {
 	}
 	a.backupEmitExportProgress("starting", 2, "等待选择导出路径...")
 
+	// 保存路径选择框必须在维护锁外打开，避免用户停留对话框时阻塞其他维护任务。
 	defaultName := fmt.Sprintf("ant-chrome-backup-%s.zip", time.Now().Format("20060102-150405"))
+	autoPath := a.config != nil && strings.TrimSpace(a.config.Backup.LocalDirectory) != ""
 	savePath, cancelled, err := a.backupResolveLocalPackagePath(defaultName, "导出全量备份")
 	if err != nil {
 		return nil, fmt.Errorf("打开保存对话框失败: %w", err)
@@ -42,6 +38,25 @@ func (a *App) BackupExportPackage() (map[string]interface{}, error) {
 			"cancelled": true,
 			"message":   "已取消导出",
 		}, nil
+	}
+
+	if err := a.lockBackupMaintenance(); err != nil {
+		a.backupEmitExportProgress("error", 100, fmt.Sprintf("导出失败: %v", err))
+		return nil, err
+	}
+	defer a.maintenanceMu.Unlock()
+	if autoPath {
+		savePath, err = backupNextAvailablePackagePath(filepath.Dir(savePath), defaultName)
+		if err != nil {
+			a.backupEmitExportProgress("error", 100, fmt.Sprintf("导出失败: %v", err))
+			return nil, err
+		}
+	}
+
+	if runningNames := a.backupRunningProfileNames(); len(runningNames) > 0 {
+		message := fmt.Sprintf("请先停止运行中的实例再导出：%s", strings.Join(runningNames, "、"))
+		a.backupEmitExportProgress("error", 100, message)
+		return nil, fmt.Errorf("%s", message)
 	}
 	a.backupEmitExportProgress("preparing", 8, "正在收集导出范围...")
 
@@ -73,17 +88,12 @@ func (a *App) BackupExportPackage() (map[string]interface{}, error) {
 
 // BackupImportPackage 从 ZIP 导入全量备份或实例备份。
 func (a *App) BackupImportPackage() (map[string]interface{}, error) {
-	if err := a.lockBackupImportMaintenance(); err != nil {
-		a.backupEmitImportProgress("error", 100, fmt.Sprintf("导入失败: %v", err))
-		return nil, err
-	}
-	defer a.maintenanceMu.Unlock()
-
 	if a.ctx == nil {
 		return nil, fmt.Errorf("应用上下文未初始化")
 	}
 	a.backupEmitImportProgress("starting", 0, "等待选择 ZIP 配置文件...")
 
+	// 文件选择框必须在维护锁外打开，避免停留对话框期间阻塞其他维护任务。
 	zipPath, err := a.openFileDialog(OpenDialogOptions{
 		Title: "导入全局备份",
 		Filters: []DialogFilter{
@@ -101,6 +111,13 @@ func (a *App) BackupImportPackage() (map[string]interface{}, error) {
 			"message":   "已取消导入",
 		}, nil
 	}
+
+	if err := a.lockBackupImportMaintenance(); err != nil {
+		a.backupEmitImportProgress("error", 100, fmt.Sprintf("导入失败: %v", err))
+		return nil, err
+	}
+	defer a.maintenanceMu.Unlock()
+
 	a.backupEmitImportProgress("preparing", 5, "正在校验备份包...")
 
 	result, importErr := a.backupRestorePackageFromPathLocked(zipPath)

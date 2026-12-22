@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -178,19 +179,59 @@ func normalizeInstalledProxyCoreBinary(binaryPath string, installDir string, bin
 }
 
 func replaceDirContents(srcDir string, dstDir string) error {
+	return replaceDirContentsWithOperations(srcDir, dstDir, os.Rename, copyFile)
+}
+
+func replaceDirContentsWithOperations(srcDir, dstDir string, rename func(string, string) error, copy func(string, string, os.FileMode) error) error {
 	entries, err := os.ReadDir(dstDir)
 	if err != nil {
 		return err
 	}
+	sourceEntries, err := os.ReadDir(srcDir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range sourceEntries {
+		if strings.HasPrefix(entry.Name(), "proxy-core-") || strings.HasPrefix(entry.Name(), "extract-") {
+			return fmt.Errorf("内核包含保留文件名: %s", entry.Name())
+		}
+	}
+	backupDir, err := os.MkdirTemp(dstDir, "extract-backup-")
+	if err != nil {
+		return err
+	}
+	movedNames := make([]string, 0, len(entries))
+	restoreBackup := func(removeNew bool) error {
+		var restoreErrors []error
+		if removeNew {
+			for _, entry := range sourceEntries {
+				if err := os.RemoveAll(filepath.Join(dstDir, entry.Name())); err != nil {
+					restoreErrors = append(restoreErrors, err)
+				}
+			}
+		}
+		for _, name := range movedNames {
+			if err := rename(filepath.Join(backupDir, name), filepath.Join(dstDir, name)); err != nil {
+				restoreErrors = append(restoreErrors, err)
+			}
+		}
+		if len(restoreErrors) > 0 {
+			return fmt.Errorf("恢复失败，备份保留在 %s: %w", backupDir, errors.Join(restoreErrors...))
+		}
+		return os.RemoveAll(backupDir)
+	}
+
 	for _, entry := range entries {
 		if strings.HasPrefix(entry.Name(), "proxy-core-") || strings.HasPrefix(entry.Name(), "extract-") {
 			continue
 		}
-		if err := os.RemoveAll(filepath.Join(dstDir, entry.Name())); err != nil {
-			return err
+		if err := rename(filepath.Join(dstDir, entry.Name()), filepath.Join(backupDir, entry.Name())); err != nil {
+			return errors.Join(err, restoreBackup(false))
 		}
+		movedNames = append(movedNames, entry.Name())
 	}
-	return filepath.WalkDir(srcDir, func(path string, entry os.DirEntry, err error) error {
+
+	copyErr := filepath.WalkDir(srcDir, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -209,8 +250,13 @@ func replaceDirContents(srcDir string, dstDir string) error {
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			return err
 		}
-		return copyFile(path, dest, info.Mode())
+		return copy(path, dest, info.Mode())
 	})
+	if copyErr != nil {
+		return errors.Join(copyErr, restoreBackup(true))
+	}
+	_ = os.RemoveAll(backupDir)
+	return nil
 }
 
 func copyFile(src string, dst string, mode os.FileMode) error {

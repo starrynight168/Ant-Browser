@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"ant-chrome/backend/internal/config"
@@ -182,5 +183,95 @@ func TestMieruResolveBinaryFindsDownloadLayout(t *testing.T) {
 	}
 	if binaryPath != installed {
 		t.Fatalf("解析到 %s, want %s", binaryPath, installed)
+	}
+}
+
+func TestReplaceDirContentsRestoresPreviousFilesOnCopyFailure(t *testing.T) {
+	dstDir := t.TempDir()
+	oldFile := filepath.Join(dstDir, "xray.exe")
+	if err := os.WriteFile(oldFile, []byte("old-binary"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	srcDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(srcDir, "xray.exe"), []byte("new-binary"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	failCopy := func(src, dst string, mode os.FileMode) error {
+		if err := os.WriteFile(dst, []byte("partial"), mode); err != nil {
+			return err
+		}
+		return os.ErrPermission
+	}
+	if err := replaceDirContentsWithOperations(srcDir, dstDir, os.Rename, failCopy); err == nil {
+		t.Fatal("expected copy failure")
+	}
+	got, err := os.ReadFile(oldFile)
+	if err != nil {
+		t.Fatalf("旧文件被误删: %v", err)
+	}
+	if string(got) != "old-binary" {
+		t.Fatalf("旧文件内容损坏: got %q, want %q", string(got), "old-binary")
+	}
+	entries, err := os.ReadDir(dstDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "extract-backup-") {
+			t.Fatalf("回滚后仍残留临时备份目录: %s", entry.Name())
+		}
+	}
+}
+
+func TestReplaceDirContentsPreservesUnmovedFilesOnRenameFailure(t *testing.T) {
+	dstDir, srcDir := t.TempDir(), t.TempDir()
+	for _, name := range []string{"a", "b", "c"} {
+		if err := os.WriteFile(filepath.Join(dstDir, name), []byte(name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rename := func(src, dst string) error {
+		if src == filepath.Join(dstDir, "b") {
+			return os.ErrPermission
+		}
+		return os.Rename(src, dst)
+	}
+	if err := replaceDirContentsWithOperations(srcDir, dstDir, rename, copyFile); err == nil {
+		t.Fatal("expected rename failure")
+	}
+	for _, name := range []string{"a", "b", "c"} {
+		data, err := os.ReadFile(filepath.Join(dstDir, name))
+		if err != nil || string(data) != name {
+			t.Fatalf("file %s was not preserved: %q, %v", name, data, err)
+		}
+	}
+}
+
+func TestReplaceDirContentsKeepsBackupWhenRestoreFails(t *testing.T) {
+	dstDir, srcDir := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(dstDir, "old"), []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(srcDir, "new"), []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rename := func(src, dst string) error {
+		if filepath.Dir(dst) == dstDir {
+			return os.ErrPermission
+		}
+		return os.Rename(src, dst)
+	}
+	failCopy := func(string, string, os.FileMode) error { return os.ErrPermission }
+	if err := replaceDirContentsWithOperations(srcDir, dstDir, rename, failCopy); err == nil {
+		t.Fatal("expected restore failure")
+	}
+	backups, err := filepath.Glob(filepath.Join(dstDir, "extract-backup-*", "old"))
+	if err != nil || len(backups) != 1 {
+		t.Fatalf("expected retained backup: %v, %v", backups, err)
+	}
+	data, err := os.ReadFile(backups[0])
+	if err != nil || string(data) != "old" {
+		t.Fatalf("backup damaged: %q, %v", data, err)
 	}
 }

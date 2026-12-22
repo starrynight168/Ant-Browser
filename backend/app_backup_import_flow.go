@@ -29,7 +29,12 @@ func (a *App) backupImportFromPathLocked(zipPath string) (map[string]interface{}
 	if err != nil {
 		return nil, err
 	}
-	defer rollback.cleanup()
+	keepRollbackSnapshot := false
+	defer func() {
+		if !keepRollbackSnapshot {
+			rollback.cleanup()
+		}
+	}()
 	a.backupEmitImportProgress("preparing", 20, "备份包校验通过，开始导入数据...")
 
 	componentEntries := backupDetectPresentManifestEntries(extractRoot, manifest)
@@ -100,10 +105,11 @@ func (a *App) backupImportFromPathLocked(zipPath string) (map[string]interface{}
 		reloadErr := a.backupReloadAfterImportRollback(rollback)
 		runtimeStopped = false
 		if rollbackErr != nil {
+			keepRollbackSnapshot = true
 			if reloadErr != nil {
-				return nil, backupImportError("备份导入失败且回滚、运行态恢复均失败", errors.Join(rollbackErr, reloadErr))
+				return nil, backupImportError(fmt.Sprintf("备份导入失败且回滚、运行态恢复均失败（恢复快照已保留：%s）", rollback.tempDir), errors.Join(rollbackErr, reloadErr))
 			}
-			return nil, backupImportError("备份导入失败且回滚失败", rollbackErr)
+			return nil, backupImportError(fmt.Sprintf("备份导入失败且回滚失败（恢复快照已保留：%s）", rollback.tempDir), rollbackErr)
 		}
 		if reloadErr != nil {
 			return nil, backupImportError("备份导入已回滚，但运行态恢复失败", reloadErr)
@@ -132,7 +138,8 @@ func (a *App) backupImportFromPathLocked(zipPath string) (map[string]interface{}
 		reloadErr := a.backupReloadAfterImportRollback(rollback)
 		runtimeStopped = false
 		if rollbackErr != nil {
-			return nil, backupImportError("备份导入失败且回滚失败", rollbackErr)
+			keepRollbackSnapshot = true
+			return nil, backupImportError(fmt.Sprintf("备份导入失败且回滚失败（恢复快照已保留：%s）", rollback.tempDir), rollbackErr)
 		}
 		if reloadErr != nil {
 			return nil, backupImportError("备份导入已回滚，但运行态恢复失败", reloadErr)

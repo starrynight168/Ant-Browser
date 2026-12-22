@@ -99,10 +99,14 @@ func (m *Manager) downloadAndExtractCore(ctx context.Context, coreInput CoreInpu
 	var client *http.Client
 	var err error
 	if proxyConfig != "__system__" && m.CoreDownloadHTTPClientFactory != nil {
-		client, err = m.CoreDownloadHTTPClientFactory(proxyConfig, 0)
+		var release func()
+		client, release, err = m.CoreDownloadHTTPClientFactory(proxyConfig, 0)
 		if err != nil {
 			sendEvent("error", 0, "创建下载代理客户端失败: "+err.Error())
 			return
+		}
+		if release != nil {
+			defer release()
 		}
 	} else {
 		transport := &http.Transport{}

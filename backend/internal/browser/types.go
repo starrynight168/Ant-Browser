@@ -156,7 +156,7 @@ type RuntimeEventEmitter func(eventName string, optionalData ...interface{})
 
 type ProfileRuntimeDetector func(profile *Profile) bool
 
-type CoreDownloadHTTPClientFactory func(proxyConfig string, timeout time.Duration) (*http.Client, error)
+type CoreDownloadHTTPClientFactory func(proxyConfig string, timeout time.Duration) (*http.Client, func(), error)
 
 // Manager 浏览器管理器
 type Manager struct {

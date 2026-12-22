@@ -209,11 +209,18 @@ func (a *App) downloadProxyCore(ctx context.Context, spec proxyCoreSpec, target 
 	send := func(phase string, progress int, message string) {
 		a.emitRuntimeEvent("proxy-core:download:progress", ProxyCoreDownloadProgress{Core: spec.Core, GOOS: target.GOOS, GOARCH: target.GOARCH, Phase: phase, Progress: progress, Message: message})
 	}
-	client, proxyLabel, err := a.unifiedProxyCoreHTTPClient(90*time.Second, proxyConfig)
+	if strings.TrimSpace(proxyConfig) != "" {
+		if err := a.waitForStartupReady(); err != nil {
+			send("error", 0, "下载代理尚未就绪: "+err.Error())
+			return
+		}
+	}
+	client, releaseProxy, proxyLabel, err := a.pinnedProxyCoreHTTPClientForProxyID(90*time.Second, proxyConfig, "")
 	if err != nil {
 		send("error", 0, "下载代理配置错误: "+err.Error())
 		return
 	}
+	defer releaseProxy()
 	send("resolving", 0, fmt.Sprintf("正在查询官方 Release %s（%s）", version, proxyLabel))
 
 	release, err := fetchGitHubRelease(ctx, client, spec.Repo, version)

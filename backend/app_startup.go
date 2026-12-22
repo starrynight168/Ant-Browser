@@ -181,9 +181,14 @@ func (a *App) startupInitManagers(cfg *config.Config, db *database.DB) error {
 	a.clashMgr = proxy.NewClashManager(cfg, a.appRoot)
 	a.singboxMgr = proxy.NewSingBoxManager(cfg, a.appRoot)
 	a.mieruMgr = proxy.NewMieruManager(cfg, a.appRoot)
-	a.browserMgr.CoreDownloadHTTPClientFactory = func(proxyConfig string, timeout time.Duration) (*http.Client, error) {
-		client, _, err := a.unifiedProxyCoreHTTPClient(timeout, proxyConfig)
-		return client, err
+	a.browserMgr.CoreDownloadHTTPClientFactory = func(proxyConfig string, timeout time.Duration) (*http.Client, func(), error) {
+		if strings.TrimSpace(proxyConfig) != "" {
+			if err := a.waitForStartupReady(); err != nil {
+				return nil, nil, err
+			}
+		}
+		client, release, _, err := a.pinnedProxyCoreHTTPClientForProxyID(timeout, proxyConfig, "")
+		return client, release, err
 	}
 
 	conn := db.GetConn()
