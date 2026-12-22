@@ -70,6 +70,24 @@ void _applyPreferredKernel(Map<String, dynamic> row, String kernel) {
   }
 }
 
+bool _isImportableManualProxy(Map<String, dynamic> row) {
+  final id = (row['proxyId'] ?? '').toString().trim().toLowerCase();
+  final config = (row['proxyConfig'] ?? '').toString().trim().toLowerCase();
+  return id.isNotEmpty &&
+      id != '__direct__' &&
+      id != '__local__' &&
+      config != 'direct://' &&
+      (row['sourceId'] ?? '').toString().trim().isEmpty;
+}
+
+String _importName(dynamic value) =>
+    (value ?? '').toString().trim().toLowerCase();
+
+String _importKernel(Map<String, dynamic>? old, String config) =>
+    old != null && (old['proxyConfig'] ?? '').toString().trim() == config.trim()
+        ? _normalizeKernel(old['preferredKernel'])
+        : 'auto';
+
 dynamic _plainYaml(dynamic value) {
   if (value is YamlMap) {
     return {
@@ -2350,6 +2368,7 @@ socks5://user:password@proxy.example.com:1080''',
 
       var overwrittenCount = 0;
       var addedCount = 0;
+      final consumed = <String>{};
       for (var index = 0; index < retained.length; index++) {
         final item = retained[index];
         final name = (item['name'] ?? '').toString().trim();
@@ -2357,15 +2376,14 @@ socks5://user:password@proxy.example.com:1080''',
         final groupName = group.text.trim().isNotEmpty
             ? group.text.trim()
             : (item['groupName'] ?? '').toString().trim();
-        final existingIndex = overwriteSameName
-            ? next.indexWhere(
-                (proxy) => (proxy['proxyName'] ?? '').toString().trim() == name,
-              )
-            : next.indexWhere(
-                (proxy) =>
-                    (proxy['proxyName'] ?? '').toString().trim() == name &&
-                    (proxy['proxyConfig'] ?? '').toString().trim() == config,
-              );
+        final existingIndex = next.indexWhere(
+          (proxy) =>
+              _isImportableManualProxy(proxy) &&
+              !consumed.contains((proxy['proxyId'] ?? '').toString()) &&
+              _importName(proxy['proxyName']) == _importName(name) &&
+              (overwriteSameName ||
+                  (proxy['proxyConfig'] ?? '').toString().trim() == config),
+        );
         final existing = existingIndex >= 0 ? next[existingIndex] : null;
         final existingId = (existing?['proxyId'] ?? '').toString().trim();
         final row = <String, dynamic>{
@@ -2379,14 +2397,16 @@ socks5://user:password@proxy.example.com:1080''',
               : dns.text.trim(),
         };
         final effectiveKernel = kernel == 'auto'
-            ? _normalizeKernel(existing?['preferredKernel'])
+            ? _importKernel(existing, config)
             : kernel;
         _applyPreferredKernel(row, effectiveKernel);
         if (existingIndex >= 0) {
+          consumed.add(existingId);
           next[existingIndex] = row;
           overwrittenCount++;
         } else {
           next.add(row);
+          consumed.add(row['proxyId'].toString());
           addedCount++;
         }
       }
@@ -3346,6 +3366,7 @@ socks5://user:password@proxy.example.com:1080''',
     final dns = TextEditingController();
     final interval = TextEditingController(text: '1440');
     var autoRefresh = false;
+    var overwriteSameName = false;
     var fetchProxyId = '';
     final usableProxies = _usableFetchProxies;
 
@@ -3416,6 +3437,13 @@ socks5://user:password@proxy.example.com:1080''',
                             setDialog(() => fetchProxyId = value ?? ''),
                       ),
                       const SizedBox(height: 12),
+                      PrismSwitchTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('覆盖同名代理'),
+                        value: overwriteSameName,
+                        onChanged: (value) =>
+                            setDialog(() => overwriteSameName = value),
+                      ),
                       PrismSwitchTile(
                         contentPadding: EdgeInsets.zero,
                         title: const Text('自动刷新'),
@@ -3537,6 +3565,7 @@ socks5://user:password@proxy.example.com:1080''',
               )
               .toList();
           final consumedOld = <String>{};
+          final adoptedManual = <String>{};
           final imported = <Map<String, dynamic>>[];
           for (var index = 0; index < selectedNodes.length; index++) {
             final node = selectedNodes[index];
@@ -3550,6 +3579,19 @@ socks5://user:password@proxy.example.com:1080''',
                       node['config']) {
                 old = candidate;
                 consumedOld.add(id);
+                break;
+              }
+            }
+            if (old == null && overwriteSameName) {
+              for (final candidate in _proxies) {
+                final id = (candidate['proxyId'] ?? '').toString();
+                if (!_isImportableManualProxy(candidate) ||
+                    adoptedManual.contains(id) ||
+                    _importName(candidate['proxyName']) != _importName(name)) {
+                  continue;
+                }
+                old = candidate;
+                adoptedManual.add(id);
                 break;
               }
             }
@@ -3576,7 +3618,7 @@ socks5://user:password@proxy.example.com:1080''',
             };
             _applyPreferredKernel(
               row,
-              _normalizeKernel(old?['preferredKernel']),
+              _importKernel(old, (node['config'] ?? '').toString()),
             );
             imported.add(row);
           }
@@ -3603,6 +3645,7 @@ socks5://user:password@proxy.example.com:1080''',
             ..._proxies.where(
               (proxy) =>
                   (proxy['sourceId'] ?? '').toString() != sourceId &&
+                  !adoptedManual.contains((proxy['proxyId'] ?? '').toString()) &&
                   (proxy['proxyId'] ?? '').toString() != '__direct__',
             ),
             ...imported,

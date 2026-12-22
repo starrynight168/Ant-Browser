@@ -11,6 +11,7 @@ class _BookmarkEntry {
     required String name,
     required String url,
     required this.openOnStart,
+    this.isProtected = false,
   }) : nameController = TextEditingController(text: name),
        urlController = TextEditingController(text: url);
 
@@ -19,9 +20,7 @@ class _BookmarkEntry {
   final TextEditingController urlController;
   bool openOnStart;
 
-  bool get isProtected =>
-      urlController.text.trim().toLowerCase() ==
-      _BookmarksPageState._protectedUrl;
+  final bool isProtected;
 
   Map<String, dynamic> toJson() => {
     'name': nameController.text,
@@ -63,6 +62,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
   int _nextId = 1;
   bool _protectedExpanded = false;
   bool _loading = true;
+  bool _loadFailed = false;
   bool _saving = false;
   bool _syncing = false;
   bool _dirty = false;
@@ -110,7 +110,8 @@ class _BookmarksPageState extends State<BookmarksPage> {
     try {
       final result = await AppBridge.call('BookmarkList');
       if (!mounted) return;
-      final rawList = (result is List ? result : const [])
+      if (result is! List) throw const FormatException('书签列表格式无效');
+      final rawList = result
           .whereType<Map>()
           .map((item) => Map<String, dynamic>.from(item))
           .toList();
@@ -121,10 +122,12 @@ class _BookmarksPageState extends State<BookmarksPage> {
             name: '${item['name'] ?? ''}',
             url: '${item['url'] ?? ''}',
             openOnStart: item['openOnStart'] == true,
+            isProtected: '${item['url'] ?? ''}'.trim().toLowerCase() == _protectedUrl,
           ),
       ];
       final old = List<_BookmarkEntry>.of(_entries);
       setState(() {
+        _loadFailed = false;
         _entries
           ..clear()
           ..addAll(nextEntries);
@@ -134,7 +137,10 @@ class _BookmarksPageState extends State<BookmarksPage> {
         item.dispose();
       }
     } catch (error) {
-      if (mounted) _message('读取书签失败：$error');
+      if (mounted) {
+        setState(() => _loadFailed = true);
+        _message('读取书签失败：$error');
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -178,6 +184,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
   }
 
   Future<void> _save() async {
+    if (_loadFailed || _loading || _saving) return;
     final payload = _entries.map((entry) => entry.toJson()).toList();
     if (payload.any(
       (item) =>
@@ -513,9 +520,9 @@ class _BookmarksPageState extends State<BookmarksPage> {
         ),
       ),
       PrismHoverMotion(
-        enabled: !_saving && !_loading,
+        enabled: !_saving && !_loading && !_loadFailed,
         child: PrismTonalButton.icon(
-          onPressed: _saving || _loading ? null : _save,
+          onPressed: _saving || _loading || _loadFailed ? null : _save,
           icon: const PrismGlyph(AntGlyphs.save, size: 15),
           child: Text(_saving ? '保存中' : '保存'),
         ),
@@ -724,6 +731,18 @@ class _BookmarksPageState extends State<BookmarksPage> {
           ),
           const SizedBox(height: 16),
           _buildToolbar(),
+          if (_loadFailed) ...[
+            const SizedBox(height: 12),
+            PrismBanner(
+              tone: PrismTone.danger,
+              title: '书签加载失败',
+              message: '请重新加载书签后再保存，避免覆盖已有数据。',
+              trailing: prism.TextButton(
+                onPressed: _loading ? null : () => _load(confirmDiscard: true),
+                child: const Text('重新加载'),
+              ),
+            ),
+          ],
           if (_dirty) ...[
             const SizedBox(height: 12),
             PrismBanner(

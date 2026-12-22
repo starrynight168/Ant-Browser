@@ -815,6 +815,15 @@ class _AntBrowserShellState extends State<AntBrowserShell> {
       _closeDialogOpen = false;
     }
     if (!mounted || action == null) return;
+    if ((action == 'quit-app' || action == 'quit-all') && _bookmarksDirty) {
+      final confirmed = await showPrismConfirmDialog(
+        context: context,
+        title: '放弃未保存的书签修改？',
+        message: '退出后未保存的书签修改将丢失。',
+        confirmLabel: '放弃并退出',
+      );
+      if (!confirmed || !mounted) return;
+    }
     if (action == 'minimize') {
       if ((await AppBridge.platform()).toLowerCase() == 'windows') {
         AppBridge.hideWindow();

@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -999,132 +997,83 @@ class _CoresPageState extends State<CoresPage> {
   }
 
   Future<Map<String, String>> _fetchCoreRecommendation() async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15);
-    try {
-      final request = await client.getUrl(
-        Uri.parse(
-          'https://api.github.com/repos/adryfish/fingerprint-chromium/releases/latest',
-        ),
-      );
-      request.headers.set(
-        HttpHeaders.acceptHeader,
-        'application/vnd.github+json',
-      );
-      request.headers.set(HttpHeaders.userAgentHeader, 'AntBrowser');
-      final response = await request.close();
-      if (response.statusCode != HttpStatus.ok) {
-        throw HttpException('GitHub Releases 请求失败：${response.statusCode}');
-      }
-      final release = jsonDecode(await response.transform(utf8.decoder).join());
-      if (release is! Map) throw const FormatException('Releases 返回内容无效');
-      final platform = Platform.operatingSystem;
-      final architecture = await _currentArchitecture();
-      if (architecture.isEmpty) {
-        throw const FormatException('无法识别当前设备架构');
-      }
-      final assets = (release['assets'] as List? ?? []).whereType<Map>().where((
-        asset,
-      ) {
-        final assetName = (asset['name'] ?? '').toString().toLowerCase();
-        final archive = [
-          '.zip',
-          '.tar.xz',
-          '.txz',
-          '.tar.gz',
-          '.tgz',
-          '.tar.bz2',
-          '.tbz2',
-          '.tar',
-        ].any(assetName.endsWith);
-        final platformMatches = switch (platform) {
-          'windows' => assetName.contains('windows'),
-          'linux' => assetName.contains('linux'),
-          'macos' =>
-            assetName.contains('macos') || assetName.contains('darwin'),
-          _ => false,
-        };
-        final architectureMatches = architecture == 'arm64'
-            ? assetName.contains('arm64') || assetName.contains('aarch64')
-            : assetName.contains('amd64') ||
-                  assetName.contains('x64') ||
-                  assetName.contains('x86_64');
-        return archive &&
-            platformMatches &&
-            architectureMatches &&
-            (asset['browser_download_url'] ?? '').toString().isNotEmpty;
-      }).toList();
-      if (assets.isEmpty) throw const FormatException('没有找到适配当前系统和架构的内核包');
-      assets.sort((left, right) {
-        final leftName = (left['name'] ?? '').toString().toLowerCase();
-        final rightName = (right['name'] ?? '').toString().toLowerCase();
-        final preferredSuffix = platform == 'windows'
-            ? '.zip'
-            : platform == 'linux'
-            ? '.tar.xz'
-            : '';
-        final leftScore =
-            preferredSuffix.isNotEmpty && leftName.endsWith(preferredSuffix)
-            ? 1
-            : 0;
-        final rightScore =
-            preferredSuffix.isNotEmpty && rightName.endsWith(preferredSuffix)
-            ? 1
-            : 0;
-        return rightScore.compareTo(leftScore);
-      });
-      final asset = assets.first;
-      final releaseTag = (release['tag_name'] ?? '').toString();
-      final major = releaseTag.split('.').first;
-      return {
-        'assetName': (asset['name'] ?? '').toString(),
-        'downloadUrl': (asset['browser_download_url'] ?? '').toString(),
-        'releaseTag': releaseTag,
-        'releasesUrl':
-            (release['html_url'] ??
-                    'https://github.com/adryfish/fingerprint-chromium/releases')
-                .toString(),
-        'name': major.isEmpty ? 'chrome-latest' : 'chrome-$major',
+    final release = await AppBridge.call('CoreRecommendationRelease');
+    if (release is! Map) throw const FormatException('Releases 返回内容无效');
+    final host = await AppBridge.call('CoreHostPlatform');
+    final platform = host is Map ? (host['os'] ?? '').toString() : '';
+    final architecture = host is Map ? (host['arch'] ?? '').toString() : '';
+    if (architecture != 'amd64' && architecture != 'arm64') {
+      throw const FormatException('当前设备架构不支持推荐内核');
+    }
+    final assets = (release['assets'] as List? ?? []).whereType<Map>().where((
+      asset,
+    ) {
+      final assetName = (asset['name'] ?? '').toString().toLowerCase();
+      final archive = [
+        '.zip',
+        '.tar.xz',
+        '.txz',
+        '.tar.gz',
+        '.tgz',
+        '.tar.bz2',
+        '.tbz2',
+        '.tar',
+      ].any(assetName.endsWith);
+      final platformMatches = switch (platform) {
+        'windows' => assetName.contains('windows'),
+        'linux' => assetName.contains('linux'),
+        'darwin' =>
+          assetName.contains('macos') || assetName.contains('darwin'),
+        _ => false,
       };
-    } finally {
-      client.close(force: true);
-    }
+      final architectureMatches = architecture == 'arm64'
+          ? assetName.contains('arm64') || assetName.contains('aarch64')
+          : assetName.contains('amd64') ||
+                assetName.contains('x64') ||
+                assetName.contains('x86_64');
+      return archive &&
+          platformMatches &&
+          architectureMatches &&
+          (asset['browser_download_url'] ?? '').toString().isNotEmpty;
+    }).toList();
+    if (assets.isEmpty) throw const FormatException('没有找到适配当前系统和架构的内核包');
+    assets.sort((left, right) {
+      final leftName = (left['name'] ?? '').toString().toLowerCase();
+      final rightName = (right['name'] ?? '').toString().toLowerCase();
+      final preferredSuffix = platform == 'windows'
+          ? '.zip'
+          : platform == 'linux'
+          ? '.tar.xz'
+          : '';
+      final leftScore =
+          preferredSuffix.isNotEmpty && leftName.endsWith(preferredSuffix)
+          ? 1
+          : 0;
+      final rightScore =
+          preferredSuffix.isNotEmpty && rightName.endsWith(preferredSuffix)
+          ? 1
+          : 0;
+      return rightScore.compareTo(leftScore);
+    });
+    final asset = assets.first;
+    final releaseTag = (release['tag_name'] ?? '').toString();
+    final major = releaseTag.split('.').first;
+    return {
+      'assetName': (asset['name'] ?? '').toString(),
+      'downloadUrl': (asset['browser_download_url'] ?? '').toString(),
+      'releaseTag': releaseTag,
+      'releasesUrl':
+          (release['html_url'] ??
+                  'https://github.com/adryfish/fingerprint-chromium/releases')
+              .toString(),
+      'name': major.isEmpty ? 'chrome-latest' : 'chrome-$major',
+    };
   }
 
-  Future<String> _currentArchitecture() async {
-    var value =
-        (Platform.environment['PROCESSOR_ARCHITEW6432'] ??
-                Platform.environment['PROCESSOR_ARCHITECTURE'] ??
-                '')
-            .toLowerCase();
-    if (value.isEmpty && !Platform.isWindows) {
-      try {
-        final result = await Process.run('uname', ['-m']);
-        value = result.stdout.toString().trim().toLowerCase();
-      } catch (_) {}
-    }
-    if (value.contains('arm64') || value.contains('aarch64')) return 'arm64';
-    if (value.contains('amd64') ||
-        value.contains('x64') ||
-        value.contains('x86_64')) {
-      return 'amd64';
-    }
-    return '';
-  }
-
-  Future<void> _openExternalUrl(String value) async {
+  void _openExternalUrl(String value) {
     final uri = Uri.tryParse(value);
     if (uri == null || uri.scheme != 'https') return;
-    final command = Platform.isWindows
-        ? ('rundll32.exe', ['url.dll,FileProtocolHandler', uri.toString()])
-        : Platform.isMacOS
-        ? ('open', [uri.toString()])
-        : ('xdg-open', [uri.toString()]);
-    try {
-      await Process.run(command.$1, command.$2);
-    } catch (error) {
-      _message('打开链接失败：$error');
-    }
+    AppBridge.openExternal(uri.toString());
   }
 
   void _message(String value) {

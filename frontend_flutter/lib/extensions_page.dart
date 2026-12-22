@@ -1063,6 +1063,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
           ? '$downloadDir${Platform.pathSeparator}$fileName'
           : downloadDir;
 
+      var importing = false;
       await showPrismDialog<void>(
         context: context,
         useRootNavigator: false,
@@ -1241,7 +1242,9 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                                           ),
                                     ),
                                     trailing: prism.FilledButton(
-                                      onPressed: () async {
+                                      onPressed: importing ? null : () async {
+                                        if (importing) return;
+                                        setDialog(() => importing = true);
                                         try {
                                           await AppBridge.call(
                                             'BrowserExtensionInstallManualDownloadFile',
@@ -1273,6 +1276,8 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                                               error.toString(),
                                             );
                                           }
+                                        } finally {
+                                          if (context.mounted) setDialog(() => importing = false);
                                         }
                                       },
                                       child: const Text('导入'),
@@ -1287,7 +1292,9 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
               ),
               actions: [
                 prism.TextButton(
-                  onPressed: () async {
+                  onPressed: importing ? null : () async {
+                    if (importing) return;
+                    setDialog(() => importing = true);
                     try {
                       await AppBridge.call(
                         'BrowserExtensionInstallLocalDirectory',
@@ -1311,6 +1318,8 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                       if (context.mounted) {
                         showPrismNotice(context, '导入目录失败：$error');
                       }
+                    } finally {
+                      if (context.mounted) setDialog(() => importing = false);
                     }
                   },
                   child: const Text('导入目录'),

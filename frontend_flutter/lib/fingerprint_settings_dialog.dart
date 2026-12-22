@@ -492,7 +492,13 @@ Future<void> showFingerprintArgsDialog({
           checkField('timezone', '--timezone', '时区');
           checkField('windowSize', '--window-size', '窗口分辨率');
           checkField('cpu', '--fingerprint-hardware-concurrency', 'CPU 核心数');
-          checkField('webrtc', '--webrtc-ip-handling-policy', 'WebRTC 策略');
+          checkField(
+            'webrtc',
+            controllers['webrtc']!.text.trim() == 'disable_non_proxied_udp'
+                ? '--disable-non-proxied-udp'
+                : '--webrtc-ip-handling-policy',
+            'WebRTC 策略',
+          );
           if (canvasNoise.isNotEmpty) {
             configuredArgs['--fingerprinting-canvas-image-data-noise'] =
                 'Canvas 噪声';
@@ -531,7 +537,11 @@ Future<void> showFingerprintArgsDialog({
             warnings.add(
               _CapabilityWarning(
                 label: entry.value,
-                statusLabel: isUnsupported ? '当前内核不支持' : '当前内核未验证',
+                statusLabel: status == 'unsupported_measured'
+                    ? '当前内核实测无效'
+                    : isUnsupported
+                    ? '当前内核不支持'
+                    : '当前内核未验证',
                 note: note,
               ),
             );
@@ -541,6 +551,21 @@ Future<void> showFingerprintArgsDialog({
 
         final validationErrors = validateFields();
         final capabilityWarnings = evaluateCapabilityWarnings();
+        Widget capabilityField(String label, Widget child) {
+          final warnings = capabilityWarnings.where((w) => w.label == label);
+          if (warnings.isEmpty) return child;
+          final warning = warnings.first;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              child,
+              Text(
+                '$label：${warning.statusLabel}${warning.note.isEmpty ? '' : '，${warning.note}'}',
+                style: TextStyle(color: prism.Theme.of(context).colorScheme.error),
+              ),
+            ],
+          );
+        }
         return PrismDialog(
           title: const Text('图形化指纹设置'),
           content: SizedBox(
@@ -938,7 +963,7 @@ Future<void> showFingerprintArgsDialog({
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Expanded(child: field('seed', '指纹种子', hint: '留空则按实例自动生成')),
+                    Expanded(child: capabilityField('指纹种子', field('seed', '指纹种子', hint: '留空则按实例自动生成'))),
                     const SizedBox(width: 8),
                     prism.TextButton.icon(
                       onPressed: () async {
@@ -972,17 +997,17 @@ Future<void> showFingerprintArgsDialog({
                     ),
                   ],
                 ),
-                choiceField('brand', '浏览器品牌', brandOptions),
-                field('brandVersion', '浏览器版本'),
-                choiceField('platform', '系统平台', platformOptions),
-                field('platformVersion', '系统版本'),
-                languageField(),
-                choiceField('acceptLanguage', '语言列表预设', acceptLanguageOptions),
-                field('acceptLanguage', '语言列表', hint: 'en-US,en'),
-                choiceField('timezone', '时区', timezoneOptions),
-                resolutionField(),
-                choiceField('cpu', 'CPU 核心数', cpuOptions),
-                choiceField('webrtc', 'WebRTC 策略', webrtcOptions),
+                capabilityField('浏览器品牌', choiceField('brand', '浏览器品牌', brandOptions)),
+                capabilityField('品牌版本', field('brandVersion', '浏览器版本')),
+                capabilityField('操作系统', choiceField('platform', '系统平台', platformOptions)),
+                capabilityField('系统版本', field('platformVersion', '系统版本')),
+                capabilityField('界面语言', languageField()),
+                capabilityField('Accept-Language', choiceField('acceptLanguage', '语言列表预设', acceptLanguageOptions)),
+                capabilityField('Accept-Language', field('acceptLanguage', '语言列表', hint: 'en-US,en')),
+                capabilityField('时区', choiceField('timezone', '时区', timezoneOptions)),
+                capabilityField('窗口分辨率', resolutionField()),
+                capabilityField('CPU 核心数', choiceField('cpu', 'CPU 核心数', cpuOptions)),
+                capabilityField('WebRTC 策略', choiceField('webrtc', 'WebRTC 策略', webrtcOptions)),
                 const SizedBox(height: 8),
                 const Text('噪声开关（留空使用内核默认）'),
                 PrismDropdownField<String>(
